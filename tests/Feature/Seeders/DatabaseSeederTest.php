@@ -50,7 +50,23 @@ test('seeds the full development dataset when all migrations are available', fun
     $this->assertDatabaseCount('user', 52);
     $this->assertDatabaseCount('konfigurasi_jam_kerja', 254);
     $this->assertDatabaseCount('saldo_cuti', 250);
-    expect(DB::table('presensi')->count())->toBeGreaterThanOrEqual(3000)
+    // Jumlah baris mengikuti jendela riwayat seeder (awal bulan - 2 bulan s/d
+    // kemarin), bukan angka tetap: pada tanggal 1 bulan berjalan isinya masih
+    // dua bulan penuh sehingga angka tetap 3000 gagal di awal bulan.
+    $zona = (string) config('presensi.zona_waktu', 'Asia/Jakarta');
+    $riwayatMulai = CarbonImmutable::now($zona)->startOfDay()->startOfMonth()->subMonths(2);
+    $riwayatAkhir = CarbonImmutable::now($zona)->startOfDay()->subDay();
+    $libur = array_fill_keys(HariLibur::dalamRentang($riwayatMulai, $riwayatAkhir), true);
+    $hariKerjaRiwayat = 0;
+
+    for ($tanggal = $riwayatMulai; $tanggal->lte($riwayatAkhir); $tanggal = $tanggal->addDay()) {
+        if (! $tanggal->isWeekend() && ! isset($libur[$tanggal->toDateString()])) {
+            $hariKerjaRiwayat++;
+        }
+    }
+
+    expect($hariKerjaRiwayat)->toBeGreaterThan(0)
+        ->and(DB::table('presensi')->count())->toBeGreaterThanOrEqual(50 * $hariKerjaRiwayat)
         ->and(DB::table('pengajuan')->count())->toBeGreaterThanOrEqual(500)
         ->and(DB::table('penggantian_keterlambatan')->count())->toBeGreaterThanOrEqual(100);
 
@@ -86,6 +102,10 @@ test('seeds the full development dataset when all migrations are available', fun
         expect(DB::table('presensi')->where('tgl_presensi', $tanggal)->count())->toBe(50);
     }
 
+    // 'dl' penuh hanya muncul di bulan genap (pola seeder mengikat paritas
+    // index+hariKe), jadi per bulan lalu hanya 'cuti'/'hadir'/'sakit' yang
+    // dijamin ada. Empat status dituntut pada seluruh jendela riwayat, yang
+    // selalu memuat satu bulan genap penuh.
     $statusBulanLalu = DB::table('presensi')
         ->whereBetween('tgl_presensi', [$awalBulanLalu->toDateString(), $akhirBulanLalu->toDateString()])
         ->pluck('status')
@@ -94,7 +114,10 @@ test('seeds the full development dataset when all migrations are available', fun
         ->values()
         ->all();
 
-    expect($statusBulanLalu)->toBe(['cuti', 'dl', 'hadir', 'sakit']);
+    expect($statusBulanLalu)
+        ->toContain('cuti')
+        ->toContain('hadir')
+        ->toContain('sakit');
 
     $perPegawai = DB::table('presensi')
         ->whereBetween('tgl_presensi', [$awalBulanLalu->toDateString(), $akhirBulanLalu->toDateString()])
@@ -104,6 +127,30 @@ test('seeds the full development dataset when all migrations are available', fun
     expect($perPegawai)->toHaveCount(50);
 
     foreach ($perPegawai as $baris) {
+        $jenis = collect($baris)->pluck('status')->unique()->sort()->values()->all();
+
+        expect($jenis)
+            ->toContain('cuti')
+            ->toContain('hadir')
+            ->toContain('sakit');
+    }
+
+    $statusRiwayat = DB::table('presensi')
+        ->pluck('status')
+        ->unique()
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($statusRiwayat)->toBe(['cuti', 'dl', 'hadir', 'sakit']);
+
+    $perPegawaiRiwayat = DB::table('presensi')
+        ->get(['id_pegawai', 'status'])
+        ->groupBy('id_pegawai');
+
+    expect($perPegawaiRiwayat)->toHaveCount(50);
+
+    foreach ($perPegawaiRiwayat as $baris) {
         $jenis = collect($baris)->pluck('status')->unique()->sort()->values()->all();
 
         expect($jenis)->toBe(['cuti', 'dl', 'hadir', 'sakit']);
