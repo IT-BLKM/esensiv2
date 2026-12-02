@@ -333,3 +333,19 @@ it('exposes the shift end and confirmation flag for early checkout', function ()
         ->assertSee('name="konfirmasi_pulang_cepat"', false)
         ->assertSee('id="input-konfirmasi-pulang-cepat"', false);
 });
+
+it('renders a prominent overlay for attendance success and failure messages', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, shiftHalamanPresensi());
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('id="overlay-presensi"', false)
+        ->assertSee('role="alertdialog"', false)
+        ->assertSee('aria-modal="true"', false)
+        ->assertSee('id="overlay-presensi-judul"', false)
+        ->assertSee('id="overlay-presensi-pesan"', false)
+        ->assertSee('id="overlay-presensi-ikon-sukses"', false)
+        ->assertSee('id="overlay-presensi-ikon-gagal"', false)
+        ->assertSee('id="overlay-presensi-tutup"', false);
+});

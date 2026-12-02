@@ -11,6 +11,8 @@ import 'leaflet/dist/leaflet.css';
  * 4. Tombol absen hanya aktif bila shift ada, kamera siap, lokasi siap, dan
  *    wajah terdeteksi. Bila model gagal dimuat atau melewati batas waktu,
  *    absen tetap bisa dilakukan (fallback issue #35) dengan pesan yang jelas.
+ * 5. Hasil akhir presensi (sukses/gagal) tampil sebagai overlay menonjol
+ *    (#158) agar pegawai tahu status absen dan penyebab kegagalannya.
  *
  * Model: `tiny_face_detector` dari @vladmandic/face-api, disalin ke
  * public/models agar tidak bergantung CDN saat runtime.
@@ -60,6 +62,12 @@ function mulaiPresensi(root) {
     const inputAkurasi = document.getElementById('input-akurasi');
     const inputJenis = document.getElementById('input-jenis');
     const inputKonfirmasiPulangCepat = document.getElementById('input-konfirmasi-pulang-cepat');
+    const overlay = document.getElementById('overlay-presensi');
+    const overlayJudul = document.getElementById('overlay-presensi-judul');
+    const overlayPesan = document.getElementById('overlay-presensi-pesan');
+    const overlayIkonSukses = document.getElementById('overlay-presensi-ikon-sukses');
+    const overlayIkonGagal = document.getElementById('overlay-presensi-ikon-gagal');
+    const overlayTutup = document.getElementById('overlay-presensi-tutup');
 
     const state = {
         faceapi: null,
@@ -77,6 +85,7 @@ function mulaiPresensi(root) {
         deteksiTimer: null,
         galatDeteksi: 0,
         sibuk: false,
+        timerReload: null,
     };
 
     function tampilkan(el, teks) {
@@ -90,6 +99,61 @@ function mulaiPresensi(root) {
 
     function sembunyikan(el) {
         el?.classList.add('hidden');
+    }
+
+    /*
+     * Hasil presensi (#158): tampil sebagai overlay menonjol di tengah layar
+     * agar pegawai tahu absen berhasil atau gagal dan apa penyebabnya.
+     * Alert inline di bawah tombol tetap diisi sebagai cadangan.
+     */
+    function tampilkanOverlay(hasil, pesan) {
+        if (!overlay) {
+            return;
+        }
+
+        const sukses = hasil === 'sukses';
+
+        overlayIkonSukses?.classList.toggle('hidden', !sukses);
+        overlayIkonGagal?.classList.toggle('hidden', sukses);
+
+        if (overlayJudul) {
+            overlayJudul.textContent = sukses
+                ? (inputJenis?.value === 'keluar' ? 'Absen pulang berhasil' : 'Absen masuk berhasil')
+                : 'Absen belum berhasil';
+            overlayJudul.className = 'text-base font-semibold '.concat(sukses ? 'text-green-700' : 'text-red-700');
+        }
+
+        if (overlayPesan) {
+            overlayPesan.textContent = pesan;
+            overlayPesan.className = 'mt-1 text-sm '.concat(sukses ? 'text-gray-600' : 'text-red-800');
+        }
+
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        overlayTutup?.focus();
+    }
+
+    function tutupOverlay() {
+        /*
+         * Pada hasil sukses halaman menunggu reload; menutup lebih awal
+         * langsung memuat ulang supaya status masuk/keluar ikut berubah.
+         */
+        if (state.timerReload !== null) {
+            window.clearTimeout(state.timerReload);
+            state.timerReload = null;
+            window.location.reload();
+
+            return;
+        }
+
+        overlay?.classList.add('hidden');
+        overlay?.classList.remove('flex');
+        tombolAbsen?.focus();
+    }
+
+    function laporPresensi(hasil, pesan) {
+        tampilkan(pesanPresensi, pesan);
+        tampilkanOverlay(hasil, pesan);
     }
 
     /*
@@ -514,13 +578,13 @@ function mulaiPresensi(root) {
         }
 
         if (!state.modelSiap || !state.wajahTerdeteksi) {
-            tampilkan(pesanPresensi, 'Wajah wajib terdeteksi sebelum absen. Arahkan wajah ke kamera lalu coba lagi.');
+            laporPresensi('gagal', 'Wajah wajib terdeteksi sebelum absen. Arahkan wajah ke kamera lalu coba lagi.');
 
             return;
         }
 
         if (!state.lokasiSiap) {
-            tampilkan(pesanPresensi, 'Lokasi belum didapat. Tekan "Minta izin lokasi" lalu coba lagi.');
+            laporPresensi('gagal', 'Lokasi belum didapat. Tekan "Minta izin lokasi" lalu coba lagi.');
 
             return;
         }
@@ -549,7 +613,7 @@ function mulaiPresensi(root) {
         const foto = ambilFoto();
 
         if (foto === null) {
-            tampilkan(pesanPresensi, 'Foto belum bisa diambil. Pastikan kamera menyala lalu coba lagi.');
+            laporPresensi('gagal', 'Foto belum bisa diambil. Pastikan kamera menyala lalu coba lagi.');
 
             return;
         }
@@ -573,20 +637,20 @@ function mulaiPresensi(root) {
                 ? Object.values(hasil.errors).flat()[0]
                 : null;
 
-            tampilkan(
-                pesanPresensi,
-                kesalahanValidasi
-                    ?? hasil.message
-                    ?? (jawaban.ok
-                        ? 'Presensi berhasil dicatat.'
-                        : 'Presensi belum bisa diproses. Coba lagi beberapa saat lagi.'),
-            );
+            const sukses = jawaban.ok;
+            const pesan = kesalahanValidasi
+                ?? hasil.message
+                ?? (sukses
+                    ? 'Presensi berhasil dicatat.'
+                    : 'Presensi belum bisa diproses. Coba lagi beberapa saat lagi.');
 
-            if (jawaban.ok) {
-                window.setTimeout(() => window.location.reload(), 1200);
+            laporPresensi(sukses ? 'sukses' : 'gagal', pesan);
+
+            if (sukses) {
+                state.timerReload = window.setTimeout(() => window.location.reload(), 2000);
             }
         } catch (error) {
-            tampilkan(pesanPresensi, 'Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.');
+            laporPresensi('gagal', 'Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.');
         } finally {
             state.sibuk = false;
             perbaruiTombol();
@@ -597,6 +661,13 @@ function mulaiPresensi(root) {
     tombolLokasi?.addEventListener('click', ambilLokasi);
     tombolMuatModel?.addEventListener('click', muatModel);
     form?.addEventListener('submit', kirimPresensi);
+    overlayTutup?.addEventListener('click', tutupOverlay);
+
+    window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && overlay && !overlay.classList.contains('hidden')) {
+            tutupOverlay();
+        }
+    });
 
     window.addEventListener('pagehide', () => {
         if (state.deteksiTimer) {
