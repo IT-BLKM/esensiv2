@@ -115,7 +115,12 @@
             {{-- Kamera dan tombol absen ditaruh paling atas agar tidak perlu scroll. --}}
             <x-card title="Kamera & absen" subtitle="Nyalakan kamera, hadapkan wajah, lalu tekan tombol absen.">
                 <div class="flex flex-col gap-3">
-                    <div class="relative aspect-[3/4] max-h-[28rem] overflow-hidden rounded-md bg-gray-900 sm:aspect-video sm:max-h-72">
+                    {{--
+                        Tinggi frame = fraksi viewport (bukan rasio aspek), supaya frame kamera
+                        dan tombol absen selalu terlihat satu layar tanpa scroll (#157):
+                        terlalu kecil sulit memosisikan wajah, terlalu besar menenggelamkan tombol.
+                    --}}
+                    <div class="relative h-[40vh] min-h-44 max-h-72 overflow-hidden rounded-md bg-gray-900">
                         <video
                             id="video-presensi"
                             class="h-full w-full -scale-x-100 object-cover object-center"
