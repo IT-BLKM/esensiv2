@@ -14,8 +14,8 @@
     $menu = [
         ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'dashboard', 'pola' => 'dashboard'],
         ['label' => 'Presensi', 'icon' => 'presensi', 'route' => 'presensi.index', 'pola' => 'presensi.*'],
-        ['label' => 'Histori', 'icon' => 'histori', 'route' => 'histori.index', 'pola' => 'histori.*'],
         ['label' => 'TUKIN', 'icon' => 'tukin', 'route' => 'tukin.index', 'pola' => 'tukin.*'],
+        ['label' => 'Histori', 'icon' => 'histori', 'route' => 'histori.index', 'pola' => 'histori.*'],
         ['label' => 'Pengajuan', 'icon' => 'pengajuan', 'route' => 'pengajuan.index', 'pola' => 'pengajuan.*'],
         ['label' => 'Profil', 'icon' => 'user', 'route' => 'profil', 'pola' => 'profil'],
     ];
@@ -64,17 +64,27 @@
         aria-label="Menu pegawai"
         class="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white"
     >
-        <ul class="mx-auto flex w-full max-w-3xl">
+        <ul class="mx-auto flex w-full max-w-3xl items-end">
             @foreach ($menu as $item)
                 @php($aktif = request()->routeIs($item['pola']))
-                <li class="flex-1">
-                    <a href="{{ route($item['route']) }}"@if ($aktif) aria-current="page" @endif class="relative flex flex-col items-center gap-0.5 px-1 pt-2.5 pb-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ $aktif ? 'text-brand-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                        @if ($aktif)
-                            <span class="absolute inset-x-5 top-0 h-0.5 rounded-full bg-brand-600"></span>
-                        @endif
-                        <x-icon :name="$item['icon']" />
-                        {{ $item['label'] }}
-                    </a>
+                @php($kamera = $item['route'] === 'presensi.index')
+                <li class="flex-1 {{ $kamera ? 'relative -mt-6' : '' }}">
+                    @if ($kamera)
+                        <a href="{{ route($item['route']) }}"@if ($aktif) aria-current="page" @endif class="group flex flex-col items-center gap-1 px-1 pb-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ $aktif ? 'text-brand-700' : 'text-gray-600 hover:text-brand-700' }}">
+                            <span class="inline-flex aspect-square h-16 w-16 shrink-0 items-center justify-center rounded-full border-4 border-white bg-brand-700 text-white shadow-lg ring-2 ring-brand-200 transition-transform group-hover:-translate-y-1 {{ $aktif ? 'ring-brand-800' : '' }}">
+                                <x-icon :name="$item['icon']" size="xl" class="h-8 w-8" />
+                            </span>
+                            <span>{{ $item['label'] }}</span>
+                        </a>
+                    @else
+                        <a href="{{ route($item['route']) }}"@if ($aktif) aria-current="page" @endif class="relative flex flex-col items-center gap-0.5 px-1 pt-2.5 pb-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ $aktif ? 'text-brand-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
+                            @if ($aktif)
+                                <span class="absolute inset-x-5 top-0 h-0.5 rounded-full bg-brand-600"></span>
+                            @endif
+                            <x-icon :name="$item['icon']" />
+                            {{ $item['label'] }}
+                        </a>
+                    @endif
                 </li>
             @endforeach
         </ul>

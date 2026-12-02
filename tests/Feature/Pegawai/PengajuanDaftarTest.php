@@ -124,6 +124,17 @@ it('shows an empty state when there is no submission', function () {
         ->assertSee('Belum ada pengajuan yang cocok dengan filter ini.');
 });
 
+it('shows the annual leave balance at the top of submissions', function () {
+    [$user] = akunDaftarPengajuan();
+    cutiDaftarPengajuan();
+
+    $this->actingAs($user)->get(route('pengajuan.index'))
+        ->assertOk()
+        ->assertSee('Sisa cuti tahunan')
+        ->assertSee('12 hari')
+        ->assertSee('Hari libur tidak mengurangi kuota');
+});
+
 it('shows the detail with decision notes and a private attachment link', function () {
     [$user, $pegawai] = akunDaftarPengajuan();
     $admin = User::factory()->create(['role' => 'admin', 'nama' => 'Admin Penilai']);

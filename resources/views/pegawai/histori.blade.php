@@ -78,6 +78,8 @@
                                     'cuti' => 'info',
                                     'sakit' => 'warning',
                                     'dl' => 'brand',
+                                    'belum' => 'warning',
+                                    'tidak_hadir' => 'danger',
                                     default => 'neutral',
                                 };
                             @endphp

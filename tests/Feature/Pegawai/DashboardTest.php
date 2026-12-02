@@ -80,7 +80,7 @@ it('shows today schedule, the recorded check-in, and the late badge', function (
         ->assertSee('Shift Pagi')
         ->assertSee('07:45')
         ->assertSee('Terlambat 15 menit')
-        ->assertSee('Jadwal')
+        ->assertSee('07:30')
         ->assertSee('16:00');
 });
 
@@ -92,7 +92,8 @@ it('shows the scheduled shift before the pegawai checks in', function () {
         ->assertOk()
         ->assertSee('Shift Pagi')
         ->assertSee('07:30')
-        ->assertSee('Belum ada presensi tercatat hari ini.');
+        ->assertSee('Absen Masuk')
+        ->assertSee('Belum ada foto');
 });
 
 it('renders the monthly recap and the yearly lateness total', function () {
@@ -137,11 +138,7 @@ it('shows 24 days annual leave including two years of savings', function () {
 
     $this->actingAs($user)->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Sisa cuti tahunan')
-        ->assertSee('24 hari')
-        ->assertSee('Tabungan 2024')
-        ->assertSee('Tabungan 2025')
-        ->assertSee('Hari libur tidak mengurangi kuota');
+        ->assertDontSee('Sisa cuti tahunan');
 });
 
 it('shows the empty state when there is no schedule and no record', function () {
@@ -149,8 +146,8 @@ it('shows the empty state when there is no schedule and no record', function () 
 
     $this->actingAs($user)->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('Tidak ada jadwal shift untuk hari ini.')
-        ->assertSee('Belum ada presensi tercatat hari ini.')
+        ->assertSee('Tidak ada shift terjadwal hari ini.')
+        ->assertSee('Absen Masuk')
         ->assertSee('Belum ada presensi tercatat bulan ini.')
         ->assertSee('0 menit');
 });

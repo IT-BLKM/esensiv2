@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\HariLibur;
 use App\Models\JamKerja;
+use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Presensi;
 use App\Models\User;
@@ -111,6 +113,29 @@ it('shows status and late minutes per day from the shift schedule', function () 
         ->assertSee('Cuti')
         ->assertSee('Sakit')
         ->assertSee('Dinas Luar');
+});
+
+it('shows missing attendance on scheduled days and skips holidays, unscheduled days, and future dates', function () {
+    [$user, $pegawai] = akunHistoriPresensi();
+    $shift = shiftHistoriPresensi();
+    KonfigurasiJamKerja::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'hari' => 'Jumat',
+    ]);
+    HariLibur::factory()->create([
+        'tanggal' => '2026-11-13',
+        'nama' => 'Hari libur uji',
+    ]);
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 09:00:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)->get(route('histori.index'))
+        ->assertOk()
+        ->assertSee('2 baris')
+        ->assertSeeInOrder(['20 Nov 2026', 'Belum absen', '06 Nov 2026', 'Tidak melakukan absensi'])
+        ->assertDontSee('13 Nov 2026')
+        ->assertDontSee('27 Nov 2026')
+        ->assertDontSee('04 Nov 2026');
 });
 
 it('never shows another pegawai history', function () {
