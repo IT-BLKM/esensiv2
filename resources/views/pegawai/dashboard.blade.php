@@ -34,103 +34,53 @@
             @endphp
 
             <x-card title="Presensi hari ini" :subtitle="$hariIni['labelTanggal']">
-                <div class="flex flex-col gap-3">
-                    @if ($hariIni['shift'] === null)
-                        <p class="text-sm text-gray-600">Tidak ada jadwal shift untuk hari ini.</p>
-                    @else
-                        <dl class="flex flex-col divide-y divide-gray-100 text-sm">
-                            <div class="flex items-center justify-between gap-4 pb-2">
-                                <dt class="text-gray-600">Shift</dt>
-                                <dd class="text-right font-medium text-gray-900">
-                                    {{ $hariIni['shift']['nama'] }}
-                                    <span class="font-normal text-gray-600">({{ $hariIni['shift']['kode'] }})</span>
-                                </dd>
-                            </div>
-                            <div class="flex items-center justify-between gap-4 pt-2">
-                                <dt class="text-gray-600">Jadwal</dt>
-                                <dd class="text-right font-medium text-gray-900">
-                                    {{ $hariIni['shift']['jamMasuk'] }} &ndash; {{ $hariIni['shift']['jamPulang'] }}
-                                </dd>
-                            </div>
-                        </dl>
-                    @endif
-
-                    @if ($hariIni['status'] === null)
-                        <p class="text-sm text-gray-600">Belum ada presensi tercatat hari ini.</p>
-                    @else
-                        <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-col gap-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($hariIni['status'] !== null)
                             <x-badge :variant="$variantStatus">{{ $hariIni['statusLabel'] }}</x-badge>
+                        @endif
+                        @if ($hariIni['terlambat'])
+                            <x-badge variant="warning">Terlambat {{ $hariIni['menitTerlambat'] }} menit</x-badge>
+                        @endif
+                        @if ($hariIni['shift'] !== null)
+                            <span class="text-xs text-gray-600">
+                                {{ $hariIni['shift']['nama'] }} ({{ $hariIni['shift']['kode'] }}) · {{ $hariIni['shift']['jamMasuk'] }}–{{ $hariIni['shift']['jamPulang'] }}
+                            </span>
+                        @endif
+                    </div>
 
-                            @if ($hariIni['terlambat'])
-                                <x-badge variant="warning">Terlambat {{ $hariIni['menitTerlambat'] }} menit</x-badge>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                            <p class="text-xs font-medium text-gray-500">Masuk</p>
+                            @if ($hariIni['presensiId'] && $hariIni['fotoMasuk'])
+                                <img src="{{ route('pegawai.presensi.foto', [$hariIni['presensiId'], 'masuk']) }}" alt="Foto absen masuk" class="mt-2 h-24 w-full rounded-md object-cover">
+                            @else
+                                <div class="mt-2 flex h-24 items-center justify-center rounded-md bg-gray-100 text-xs text-gray-400">Belum ada foto</div>
                             @endif
+                            <p class="mt-2 text-sm font-semibold text-gray-900">{{ $hariIni['jamMasuk'] ?? '—' }}</p>
                         </div>
-
-                        <dl class="flex flex-col divide-y divide-gray-100 text-sm">
-                            <div class="flex items-center justify-between gap-4 pb-2">
-                                <dt class="text-gray-600">Jam masuk</dt>
-                                <dd class="text-right font-medium text-gray-900">{{ $hariIni['jamMasuk'] ?? '—' }}</dd>
-                            </div>
-                            <div class="flex items-center justify-between gap-4 pt-2">
-                                <dt class="text-gray-600">Jam keluar</dt>
-                                <dd class="text-right font-medium text-gray-900">{{ $hariIni['jamKeluar'] ?? '—' }}</dd>
-                            </div>
-                        </dl>
-                    @endif
-                </div>
-            </x-card>
-
-            @if ($sisaCuti !== null)
-                <x-card title="Sisa cuti tahunan" subtitle="Termasuk tabungan dua tahun sebelumnya. Hari libur tidak mengurangi kuota.">
-                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        <div class="rounded-md border border-brand-200 bg-brand-50 px-3 py-2">
-                            <p class="text-xs text-brand-800">Total tersedia</p>
-                            <p class="mt-1 text-lg font-semibold text-brand-900">{{ $sisaCuti['totalTersedia'] }} hari</p>
-                        </div>
-                        <div class="rounded-md border border-gray-200 px-3 py-2">
-                            <p class="text-xs text-gray-600">Sisa kuota {{ $sisaCuti['tahun'] }}</p>
-                            <p class="mt-1 text-lg font-semibold text-gray-900">{{ $sisaCuti['sisaKuota'] }} hari</p>
-                        </div>
-                        <div class="rounded-md border border-gray-200 px-3 py-2">
-                            <p class="text-xs text-gray-600">Sudah terpakai</p>
-                            <p class="mt-1 text-lg font-semibold text-gray-900">{{ $sisaCuti['terpakai'] }} hari</p>
-                        </div>
-                        <div class="rounded-md border border-gray-200 px-3 py-2">
-                            <p class="text-xs text-gray-600">Kuota tahunan</p>
-                            <p class="mt-1 text-lg font-semibold text-gray-900">{{ $sisaCuti['kuota'] }} hari</p>
+                        <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                            <p class="text-xs font-medium text-gray-500">Pulang</p>
+                            @if ($hariIni['presensiId'] && $hariIni['fotoKeluar'])
+                                <img src="{{ route('pegawai.presensi.foto', [$hariIni['presensiId'], 'keluar']) }}" alt="Foto absen pulang" class="mt-2 h-24 w-full rounded-md object-cover">
+                            @else
+                                <div class="mt-2 flex h-24 items-center justify-center rounded-md bg-gray-100 text-xs text-gray-400">Belum ada foto</div>
+                            @endif
+                            <p class="mt-2 text-sm font-semibold text-gray-900">{{ $hariIni['jamKeluar'] ?? '—' }}</p>
                         </div>
                     </div>
 
-                    @if ($sisaCuti['tabungan'] !== [])
-                        <div class="mt-3 flex flex-col gap-1 rounded-md bg-gray-50 px-3 py-2 text-sm">
-                            @foreach ($sisaCuti['tabungan'] as $tabungan)
-                                <p class="flex items-baseline justify-between gap-3">
-                                    <span class="text-gray-600">Tabungan {{ $tabungan['tahun_sumber'] }}</span>
-                                    <span class="font-medium text-gray-900">{{ $tabungan['sisa'] }} hari</span>
-                                </p>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    <div class="mt-3 flex flex-wrap items-center gap-3">
-                        <a
-                            href="{{ route('pengajuan.create') }}"
-                            class="rounded-md bg-brand-500 px-4 py-2 text-sm font-medium text-gray-900 hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"
-                        >Ajukan cuti</a>
-                        <p class="text-xs text-gray-500">Sisa dihitung dari baris presensi hari kerja dan saldo tabungan.</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <a href="{{ route('presensi.index') }}" class="inline-flex items-center justify-center rounded-md bg-brand-500 px-4 py-2 text-sm font-medium text-gray-900 hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800 {{ $hariIni['jamMasuk'] ? 'opacity-60' : '' }}">
+                            Absen Masuk
+                        </a>
+                        <a href="{{ route('presensi.index') }}" class="inline-flex items-center justify-center rounded-md border border-brand-600 bg-white px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 {{ !$hariIni['jamMasuk'] || $hariIni['jamKeluar'] ? 'opacity-60' : '' }}">
+                            Absen Pulang
+                        </a>
                     </div>
-                </x-card>
-            @endif
-
-            <x-card title="Potongan TUKIN" subtitle="Rincian potongan dari keterlambatan dan pulang sebelum waktu.">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-sm text-gray-600">
-                        Lihat rincian per tanggal, tingkat TL/PSW, dan potongan rupiah bila nominal TUKIN sudah diatur.
-                    </p>
-                    <a
-                        href="{{ route('tukin.index') }}"
-                        class="rounded-md border border-brand-600 bg-white px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                    >Lihat rincian TUKIN</a>
+                    @if ($hariIni['shift'] === null)
+                        <p class="text-xs text-gray-500">Tidak ada shift terjadwal hari ini.</p>
+                    @endif
                 </div>
             </x-card>
 
@@ -162,6 +112,52 @@
 
                 @if ($bulanIni['totalHari'] === 0)
                     <x-alert variant="info" class="mt-3">Belum ada presensi tercatat bulan ini.</x-alert>
+                @endif
+            </x-card>
+
+            <x-card title="Histori absen {{ $bulanIni['label'] }}" subtitle="Urut dari terbaru ke terlama.">
+                @if ($bulanIni['daftar'] === [])
+                    <x-alert variant="info">Belum ada data histori untuk bulan ini.</x-alert>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead>
+                                <tr class="text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                                    <th class="px-2 py-2">Tanggal</th>
+                                    <th class="px-2 py-2">Masuk</th>
+                                    <th class="px-2 py-2">Pulang</th>
+                                    <th class="px-2 py-2">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach ($bulanIni['daftar'] as $item)
+                                    @php
+                                        $v = match ($item['status']) {
+                                            'hadir' => $item['terlambat'] ? 'warning' : 'success',
+                                            'cuti' => 'info',
+                                            'sakit' => 'warning',
+                                            'dl' => 'brand',
+                                            'belum' => 'danger',
+                                            default => 'neutral',
+                                        };
+                                    @endphp
+                                    <tr>
+                                        <td class="px-2 py-2 font-medium text-gray-900">{{ $item['labelTanggal'] }}</td>
+                                        <td class="px-2 py-2 text-gray-700">{{ $item['jamMasuk'] ?? '—' }}</td>
+                                        <td class="px-2 py-2 text-gray-700">{{ $item['jamKeluar'] ?? '—' }}</td>
+                                        <td class="px-2 py-2">
+                                            <div class="flex flex-col gap-1">
+                                                <x-badge :variant="$v">{{ $item['statusLabel'] }}</x-badge>
+                                                @if ($item['terlambat'])
+                                                    <span class="text-xs text-amber-700">Terlambat {{ $item['menitTerlambat'] }} menit</span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 @endif
             </x-card>
         @endif

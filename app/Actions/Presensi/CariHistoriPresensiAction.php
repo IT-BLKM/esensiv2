@@ -2,6 +2,8 @@
 
 namespace App\Actions\Presensi;
 
+use App\Models\HariLibur;
+use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Presensi;
 use Carbon\CarbonImmutable;
@@ -22,7 +24,7 @@ class CariHistoriPresensiAction
      * menjadi bagian dari SQL.
      *
      * @return list<array{
-     *     id: int,
+     *     id: int|null,
      *     tanggal: string,
      *     labelTanggal: string,
      *     hari: string,
@@ -40,14 +42,20 @@ class CariHistoriPresensiAction
         $zonaWaktu = (string) config('presensi.zona_waktu', 'Asia/Jakarta');
         $awalBulan = CarbonImmutable::create($tahun, $bulan, 1, 0, 0, 0, $zonaWaktu)->startOfMonth();
         $akhirBulan = $awalBulan->endOfMonth();
+        $sekarang = CarbonImmutable::now($zonaWaktu);
+        $akhirPemeriksaan = $akhirBulan->lessThan($sekarang->startOfDay())
+            ? $akhirBulan
+            : $sekarang->startOfDay();
 
-        return Presensi::query()
+        $presensi = Presensi::query()
             ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->whereBetween('tgl_presensi', [$awalBulan->toDateString(), $akhirBulan->toDateString()])
             ->orderByDesc('tgl_presensi')
             ->orderByDesc('id')
-            ->get()
+            ->get();
+
+        $histori = $presensi
             ->map(function (Presensi $presensi): array {
                 $tanggal = Carbon::parse((string) $presensi->tgl_presensi);
 
@@ -65,6 +73,51 @@ class CariHistoriPresensiAction
                     'penggantian' => ($this->hitungPenggantian)($presensi),
                 ];
             })
+            ->keyBy('tanggal');
+
+        $jadwalPerHari = KonfigurasiJamKerja::query()
+            ->with('jamKerja:id,nama')
+            ->where('id_pegawai', $pegawai->id)
+            ->get()
+            ->keyBy('hari');
+
+        $hariLibur = $awalBulan->greaterThan($akhirPemeriksaan)
+            ? []
+            : array_fill_keys(HariLibur::dalamRentang($awalBulan, $akhirPemeriksaan), true);
+
+        for ($tanggal = $awalBulan; $tanggal->lessThanOrEqualTo($akhirPemeriksaan); $tanggal = $tanggal->addDay()) {
+            $key = $tanggal->toDateString();
+
+            if ($histori->has($key) || isset($hariLibur[$key])) {
+                continue;
+            }
+
+            $namaHari = KonfigurasiJamKerja::HARI[$tanggal->dayOfWeekIso - 1];
+            $jadwal = $jadwalPerHari->get($namaHari);
+
+            if ($jadwal === null) {
+                continue;
+            }
+
+            $status = $key === $sekarang->toDateString() ? 'belum' : 'tidak_hadir';
+
+            $histori->put($key, [
+                'id' => null,
+                'tanggal' => $key,
+                'labelTanggal' => $tanggal->locale('id')->translatedFormat('d M Y'),
+                'hari' => $tanggal->locale('id')->translatedFormat('l'),
+                'status' => $status,
+                'statusLabel' => $status === 'belum' ? 'Belum absen' : 'Tidak melakukan absensi',
+                'shift' => $jadwal->jamKerja?->nama,
+                'jamMasuk' => null,
+                'jamKeluar' => null,
+                'menitTerlambat' => 0,
+                'penggantian' => null,
+            ]);
+        }
+
+        return $histori
+            ->sortByDesc('tanggal')
             ->values()
             ->all();
     }

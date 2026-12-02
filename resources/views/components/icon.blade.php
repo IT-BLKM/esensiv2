@@ -35,6 +35,7 @@
     $sizeClasses = match ($size) {
         'sm' => 'h-4 w-4',
         'lg' => 'h-6 w-6',
+        'xl' => 'h-7 w-7',
         default => 'h-5 w-5',
     };
 @endphp

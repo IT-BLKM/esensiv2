@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Pegawai;
 
+use App\Actions\Cuti\HitungSisaCutiAction;
 use App\Actions\Pengajuan\CariPengajuanAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DaftarPengajuanRequest;
+use App\Models\Cuti;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\User;
@@ -18,7 +20,7 @@ class PengajuanDaftarController extends Controller
      * Daftar pengajuan milik pegawai yang login (issue #38), dengan filter
      * status/bulan/tahun dan tautan detail.
      */
-    public function __invoke(DaftarPengajuanRequest $request, CariPengajuanAction $cari): View
+    public function __invoke(DaftarPengajuanRequest $request, CariPengajuanAction $cari, HitungSisaCutiAction $hitungSisaCuti): View
     {
         /** @var User $user */
         $user = $request->user();
@@ -29,6 +31,15 @@ class PengajuanDaftarController extends Controller
         $bulan = isset($filter['bulan']) ? (int) $filter['bulan'] : null;
         $tahun = isset($filter['tahun']) ? (int) $filter['tahun'] : null;
 
+        $sisaCuti = null;
+        if ($pegawai !== null) {
+            $cutiTahunan = Cuti::query()->where('kode', Cuti::KODE_TAHUNAN)->first();
+            $tahunSisa = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+            if ($cutiTahunan !== null) {
+                $sisaCuti = $hitungSisaCuti($pegawai, $cutiTahunan, $tahunSisa);
+            }
+        }
+
         return view('pegawai.pengajuan', [
             'pengajuan' => $pegawai === null ? collect() : $cari($user, $status, $bulan, $tahun),
             'status' => $status,
@@ -37,6 +48,7 @@ class PengajuanDaftarController extends Controller
             'pilihanBulan' => $this->pilihanBulan(),
             'pilihanTahun' => $this->pilihanTahun($pegawai, $tahun),
             'adaPegawai' => $pegawai !== null,
+            'sisaCuti' => $sisaCuti,
         ]);
     }
 

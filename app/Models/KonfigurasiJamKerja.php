@@ -36,6 +36,7 @@ class KonfigurasiJamKerja extends Model
         return $this->belongsTo(Pegawai::class, 'id_pegawai');
     }
 
+    /** @return BelongsTo<JamKerja, $this> */
     public function jamKerja(): BelongsTo
     {
         return $this->belongsTo(JamKerja::class, 'id_jam_kerja');

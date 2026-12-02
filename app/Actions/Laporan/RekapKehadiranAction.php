@@ -320,7 +320,8 @@ class RekapKehadiranAction
      *     dl: int,
      *     totalHari: int,
      *     totalMenitTerlambat: int,
-     *     totalMenitTerlambatTeks: string
+     *     totalMenitTerlambatTeks: string,
+     *     daftar: list<array{tanggal: string, labelTanggal: string, jamMasuk: string|null, jamKeluar: string|null, status: string, statusLabel: string, menitTerlambat: int, terlambat: bool}>
      * }
      */
     public function ringkasBulanan(
@@ -337,8 +338,47 @@ class RekapKehadiranAction
         $dl = 0;
         $totalMenitTerlambat = 0;
 
-        foreach ($presensiBulan as $presensi) {
+        $presensiPerTanggal = $presensiBulan->keyBy(
+            fn (Presensi $presensi): string => CarbonImmutable::parse((string) $presensi->tgl_presensi, $this->zonaWaktu())->toDateString()
+        );
+
+        $mulai = CarbonImmutable::create($bulan->year, $bulan->month, 1, 0, 0, 0, $this->zonaWaktu())->startOfMonth();
+        $akhir = $mulai->endOfMonth();
+        $hariIni = $this->sekarang()->toDateString();
+        $batas = $akhir->toDateString() > $hariIni ? $this->sekarang()->startOfDay() : $akhir;
+        $daftar = [];
+
+        for ($tanggal = $mulai; $tanggal->lessThanOrEqualTo($batas); $tanggal = $tanggal->addDay()) {
+            $key = $tanggal->toDateString();
+            $presensi = $presensiPerTanggal->get($key);
+
+            if ($presensi === null) {
+                $daftar[] = [
+                    'tanggal' => $key,
+                    'labelTanggal' => $tanggal->day.' '.self::BULAN[$tanggal->month],
+                    'jamMasuk' => null,
+                    'jamKeluar' => null,
+                    'status' => 'belum',
+                    'statusLabel' => 'Belum absen',
+                    'menitTerlambat' => 0,
+                    'terlambat' => false,
+                ];
+
+                continue;
+            }
+
             $menit = $this->menitTerlambat($presensi, $kodeDiabaikan);
+
+            $daftar[] = [
+                'tanggal' => $key,
+                'labelTanggal' => $tanggal->day.' '.self::BULAN[$tanggal->month],
+                'jamMasuk' => $this->formatJam($presensi->jam_masuk),
+                'jamKeluar' => $this->formatJam($presensi->jam_keluar),
+                'status' => $presensi->status,
+                'statusLabel' => Presensi::LABEL_STATUS[$presensi->status] ?? ucfirst($presensi->status),
+                'menitTerlambat' => $menit,
+                'terlambat' => $menit > 0,
+            ];
 
             if ($presensi->status === 'hadir') {
                 if ($menit > 0) {
@@ -360,6 +400,8 @@ class RekapKehadiranAction
             }
         }
 
+        usort($daftar, fn (array $a, array $b): int => strcmp($b['tanggal'], $a['tanggal']));
+
         return [
             'label' => self::BULAN[$bulan->month].' '.$bulan->year,
             'tepatWaktu' => $tepatWaktu,
@@ -370,6 +412,7 @@ class RekapKehadiranAction
             'totalHari' => $presensiBulan->count(),
             'totalMenitTerlambat' => $totalMenitTerlambat,
             'totalMenitTerlambatTeks' => $this->formatMenit($totalMenitTerlambat),
+            'daftar' => $daftar,
         ];
     }
 
@@ -463,6 +506,9 @@ class RekapKehadiranAction
      *     statusLabel: string|null,
      *     jamMasuk: string|null,
      *     jamKeluar: string|null,
+     *     presensiId: int|null,
+     *     fotoMasuk: string|null,
+     *     fotoKeluar: string|null,
      *     menitTerlambat: int,
      *     terlambat: bool,
      *     hariLibur: bool,
@@ -495,6 +541,9 @@ class RekapKehadiranAction
                 : (Presensi::LABEL_STATUS[$presensi->status] ?? ucfirst($presensi->status)),
             'jamMasuk' => $this->formatJam($presensi?->jam_masuk),
             'jamKeluar' => $this->formatJam($presensi?->jam_keluar),
+            'presensiId' => $presensi?->id,
+            'fotoMasuk' => $presensi?->foto_masuk,
+            'fotoKeluar' => $presensi?->foto_keluar,
             'menitTerlambat' => $menitTerlambat,
             'terlambat' => $menitTerlambat > 0,
             'hariLibur' => HariLibur::padaTanggal($sekarang),

@@ -115,10 +115,10 @@
             {{-- Kamera dan tombol absen ditaruh paling atas agar tidak perlu scroll. --}}
             <x-card title="Kamera & absen" subtitle="Nyalakan kamera, hadapkan wajah, lalu tekan tombol absen.">
                 <div class="flex flex-col gap-3">
-                    <div class="relative aspect-video max-h-72 overflow-hidden rounded-md bg-gray-900">
+                    <div class="relative aspect-[3/4] max-h-[28rem] overflow-hidden rounded-md bg-gray-900 sm:aspect-video sm:max-h-72">
                         <video
                             id="video-presensi"
-                            class="h-full w-full -scale-x-100 object-cover"
+                            class="h-full w-full -scale-x-100 object-cover object-center"
                             autoplay
                             playsinline
                             muted
