@@ -73,9 +73,20 @@
                 }
             }
 
+            /*
+             * Absen masuk setelah akhir_masuk tetap diterima (#159), tapi
+             * pegawai perlu tahu bahwa jam masuknya akan tercatat terlambat.
+             */
+            $akhirMasuk = $shift['akhirMasuk'] ?? null;
+            $telatMasuk = $mode === 'masuk'
+                && $shift !== null
+                && is_string($akhirMasuk)
+                && $akhirMasuk !== '-'
+                && \Illuminate\Support\Carbon::now(config('presensi.zona_waktu', 'Asia/Jakarta'))->format('H:i') > $akhirMasuk;
+
             $bisaAbsen = in_array($mode, ['masuk', 'keluar', 'dl-setengah'], true);
             $labelTombol = match ($mode) {
-                'masuk' => 'Absen Masuk',
+                'masuk' => $telatMasuk ? 'Absen Masuk (Telat)' : 'Absen Masuk',
                 'keluar' => 'Absen Pulang',
                 'dl-setengah' => 'Absen Sekali',
                 default => 'Absen tidak tersedia',
@@ -105,6 +116,7 @@
             data-models-url="{{ asset('models') }}"
             data-store-url="{{ route('presensi.store') }}"
             data-jam-pulang="{{ $shift['jamPulang'] ?? '' }}"
+            data-batas-awal-pulang="{{ $hariIni['batasAkhirPulang'] ?? '' }}"
             data-zona-waktu="{{ config('presensi.zona_waktu', 'Asia/Jakarta') }}"
         >
             <div>
@@ -154,6 +166,10 @@
                     <div id="wadah-muat-model" class="hidden">
                         <x-button type="button" id="tombol-muat-model" variant="secondary" size="sm">Muat ulang model wajah</x-button>
                     </div>
+
+                    @if ($telatMasuk)
+                        <x-alert variant="warning">Batas absen masuk pukul {{ $shift['akhirMasuk'] }} sudah lewat; absen akan tercatat terlambat.</x-alert>
+                    @endif
 
                     <form id="form-presensi" method="POST" action="{{ route('presensi.store') }}" class="flex flex-col gap-3">
                         @csrf

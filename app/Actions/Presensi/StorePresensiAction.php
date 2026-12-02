@@ -109,12 +109,14 @@ class StorePresensiAction
                             throw PresensiException::dlSetengahLewat($shift->jam_pulang);
                         }
                     } else {
+                        /*
+                         * Sebelum awal_masuk tetap ditolak. Setelah akhir_masuk
+                         * absen masuk diterima sebagai keterlambatan (#159):
+                         * jam masuk = waktu sekarang, lalu alur masuk → pulang
+                         * berjalan normal sehingga tidak ada jalan buntu.
+                         */
                         if ($jamSekarang < $shift->awal_masuk) {
                             throw PresensiException::sebelumAwalMasuk($shift->awal_masuk);
-                        }
-
-                        if ($jamSekarang > $shift->akhir_masuk) {
-                            throw PresensiException::setelahAkhirMasuk($shift->akhir_masuk);
                         }
                     }
 

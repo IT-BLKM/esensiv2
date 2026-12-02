@@ -103,6 +103,83 @@ it('classifies early leave tiers at their boundaries', function (string $jamKelu
     'pulang 91 menit cepat' => ['14:29:00', 'PSW4', 2.5, 91],
 ]);
 
+it('classifies a check out past the late limit as PSW4', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+    $tanggal = '2026-11-05';
+
+    // Batas akhir pulang = 16:00 + 60 menit = 17:00; 17:01 sudah lewat.
+    presensiTunjangan($pegawai, $shift, $tanggal, '07:30:00', '17:01:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse($tanggal),
+        CarbonImmutable::parse($tanggal),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBe('PSW4')
+        ->and($hasil['baris'][0]['persenPsw'])->toBe(2.5)
+        ->and($hasil['baris'][0]['menitPulangCepat'])->toBeNull();
+});
+
+it('keeps a check out inside the late limit clean', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+    $tanggal = '2026-11-06';
+
+    // Menit sebelum batas 17:00: bukan pulang cepat dan bukan PSW4.
+    presensiTunjangan($pegawai, $shift, $tanggal, '07:30:00', '16:59:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse($tanggal),
+        CarbonImmutable::parse($tanggal),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][0]['persenPsw'])->toBe(0.0)
+        ->and($hasil['baris'][0]['menitPulangCepat'])->toBe(0);
+});
+
+it('extends the late limit by the lateness', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+
+    // Telat 30 menit: batas akhir pulang = 16:00 + 30 + 60 = 17:30.
+    presensiTunjangan($pegawai, $shift, '2026-11-07', '08:00:00', '17:20:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-08', '08:00:00', '17:31:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-07'),
+        CarbonImmutable::parse('2026-11-08'),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][0]['penggantianTerpenuhi'])->toBeFalse()
+        ->and($hasil['baris'][1]['levelPsw'])->toBe('PSW4')
+        ->and($hasil['baris'][1]['levelTl'])->toBe('TL1');
+});
+
+it('does not treat the replacement window as PSW4', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+    $tanggal = '2026-11-09';
+
+    // Telat 20 menit: jendela penggantian 16:20–16:25, batas PSW4 17:20.
+    presensiTunjangan($pegawai, $shift, $tanggal, '07:50:00', '16:22:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse($tanggal),
+        CarbonImmutable::parse($tanggal),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][0]['levelTl'])->toBeNull()
+        ->and($hasil['baris'][0]['penggantianTerpenuhi'])->toBeTrue();
+});
+
 it('treats hadir without check-in as TL3', function () {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftTunjangan();

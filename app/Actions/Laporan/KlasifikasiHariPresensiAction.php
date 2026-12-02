@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laporan;
 
+use App\Actions\Presensi\HitungBatasAkhirPulangAction;
 use App\Actions\Presensi\HitungMenitPulangCepatAction;
 use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Actions\Presensi\HitungPenggantianKeterlambatanAction;
@@ -16,7 +17,9 @@ use Illuminate\Support\Collection;
  * - H, DL, C, S untuk status dasar.
  * - H! untuk hadir terlambat yang sudah diganti (tidak memotong tukin).
  * - TL1/TL2/TL3 untuk terlambat yang masih memotong tukin.
- * - PSW1–PSW4 untuk pulang sebelum waktu.
+ * - PSW1–PSW3 untuk pulang sebelum waktu.
+ * - PSW4 untuk absen pulang melewati batas akhir atau hadir tanpa absen
+ *   pulang setelah shift berakhir — sama dengan potongan TUKIN (#159).
  *
  * Satu hari bisa menghasilkan dua baris kode (mis. TL1 + PSW2). View/Excel
  * menampilkannya bertingkat agar kolom tetap sempit.
@@ -26,6 +29,7 @@ class KlasifikasiHariPresensiAction
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungMenitPulangCepatAction $hitungMenitPulangCepat,
+        private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly AmbilTingkatTunjanganAction $ambilTingkat,
     ) {}
@@ -85,7 +89,16 @@ class KlasifikasiHariPresensiAction
         $kodePsw = null;
         $levelPsw = null;
 
-        if ($menitPulangCepat > 0) {
+        if (($this->batasAkhirPulang)->psw4($presensi)) {
+            /*
+             * PSW4 (#159): absen pulang melewati batas akhir atau hadir
+             * tanpa absen pulang setelah shift berakhir — keputusannya sama
+             * dengan potongan TUKIN.
+             */
+            $levelPsw = 'PSW4';
+            $kodePsw = 'PSW4';
+            $baris[] = $kodePsw;
+        } elseif ($menitPulangCepat > 0) {
             $levelPsw = $this->tingkat('pulang_cepat', $menitPulangCepat);
             $kodePsw = $levelPsw ?? 'PSW';
             $baris[] = $kodePsw;
@@ -103,7 +116,7 @@ class KlasifikasiHariPresensiAction
             'levelPsw' => $levelPsw,
             'baris' => $baris,
             'terlambat' => $menitTerlambat > 0,
-            'pulangCepat' => $menitPulangCepat > 0,
+            'pulangCepat' => $kodePsw !== null,
             'terlambatDiganti' => $terlambatDiganti,
         ];
     }

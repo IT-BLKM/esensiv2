@@ -330,3 +330,37 @@ it('renders pulang cepat and the report footer in the per-pegawai PDF', function
         ->and($html)->toContain('Checked by Administrator')
         ->and($html)->toContain('@page { size: A4 portrait;');
 });
+
+it('describes PSW4 rows in the keterangan column', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $shift = shiftExportLaporan();
+    $pegawai = pegawaiExportLaporan();
+
+    // Absen pulang melewati batas akhir (16:00 + 60 menit = 17:00).
+    Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'tgl_presensi' => '2026-11-02',
+        'jam_masuk' => '07:30:00',
+        'jam_keluar' => '17:01:00',
+        'status' => 'hadir',
+    ]);
+
+    // Hadir tanpa absen pulang setelah shift berakhir.
+    Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'tgl_presensi' => '2026-11-03',
+        'jam_masuk' => '07:30:00',
+        'jam_keluar' => null,
+        'status' => 'hadir',
+    ]);
+
+    $data = app(LaporanBulananAction::class)($admin, $pegawai, 11, 2026);
+    $keterangan = collect($data['baris'])
+        ->keyBy(fn (array $item): string => (string) $item['tanggal'])
+        ->map(fn (array $item): string => app(KeteranganPresensiAction::class)($item));
+
+    expect($keterangan['2026-11-02'])->toBe('Absen pulang melewati batas (PSW4)')
+        ->and($keterangan['2026-11-03'])->toBe('Belum absen pulang (PSW4)');
+});

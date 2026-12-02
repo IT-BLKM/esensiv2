@@ -13,6 +13,9 @@ import 'leaflet/dist/leaflet.css';
  *    absen tetap bisa dilakukan (fallback issue #35) dengan pesan yang jelas.
  * 5. Hasil akhir presensi (sukses/gagal) tampil sebagai overlay menonjol
  *    (#158) agar pegawai tahu status absen dan penyebab kegagalannya.
+ * 6. Absen pulang sebelum jam pulang dan setelah batas akhir (target +
+ *    60 menit, #159) sama-sama meminta konfirmasi dulu; yang kedua
+ *    memberi peringatan PSW4.
  *
  * Model: `tiny_face_detector` dari @vladmandic/face-api, disalin ke
  * public/models agar tidak bergantung CDN saat runtime.
@@ -183,6 +186,23 @@ function mulaiPresensi(root) {
         const sekarang = jamSekarangDiZona();
 
         return sekarang !== '' && sekarang < jamPulang;
+    }
+
+    /*
+     * Absen pulang melewati batas akhir (target pulang + 60 menit, #159)
+     * tercatat PSW4 — potongan tertinggi. Konfirmasi ini memakai nilai
+     * `data-batas-awal-pulang` yang dihitung server agar aturannya sama.
+     */
+    function perluKonfirmasiPulangLewatBatas() {
+        const batas = root.dataset.batasAwalPulang;
+
+        if (!batas || inputJenis?.value !== 'keluar') {
+            return false;
+        }
+
+        const sekarang = jamSekarangDiZona();
+
+        return sekarang !== '' && sekarang > batas;
     }
 
     function perbaruiStatusWajah() {
@@ -607,6 +627,17 @@ function mulaiPresensi(root) {
 
             if (inputKonfirmasiPulangCepat) {
                 inputKonfirmasiPulangCepat.value = '1';
+            }
+        } else if (perluKonfirmasiPulangLewatBatas()) {
+            const batas = root.dataset.batasAwalPulang;
+            const yakin = window.confirm(
+                `Sekarang ${jamSekarangDiZona()}, melewati batas akhir absen pulang ${batas}. `
+                + 'Absen pulang setelah batas ini tercatat PSW4 dan terkena potongan tertinggi. '
+                + 'Lanjutkan?',
+            );
+
+            if (!yakin) {
+                return;
             }
         }
 
