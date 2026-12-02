@@ -323,6 +323,42 @@
                     <x-alert id="pesan-lokasi" variant="danger" class="hidden" role="alert"></x-alert>
                 </div>
             </x-card>
+
+            {{--
+                Overlay hasil presensi (#158): sukses/gagal tampil menonjol di tengah layar
+                supaya pegawai sempat membacanya. Tersembunyi sampai presensi.js mengisinya.
+            --}}
+            <div
+                id="overlay-presensi"
+                class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/60 p-4"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="overlay-presensi-judul"
+                aria-describedby="overlay-presensi-pesan"
+            >
+                <div class="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+                    <div class="flex items-start gap-3">
+                        <span id="overlay-presensi-ikon-sukses" class="hidden shrink-0 text-green-600">
+                            <svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4.5 12.5 9.5 17.5 19.5 7" />
+                            </svg>
+                        </span>
+                        <span id="overlay-presensi-ikon-gagal" class="hidden shrink-0 text-red-600">
+                            <svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                            </svg>
+                        </span>
+                        <div class="min-w-0">
+                            <h2 id="overlay-presensi-judul" class="text-base font-semibold text-gray-900"></h2>
+                            <p id="overlay-presensi-pesan" class="mt-1 text-sm text-gray-600"></p>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 flex justify-end">
+                        <x-button type="button" id="overlay-presensi-tutup" variant="primary" size="sm">Tutup</x-button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         @push('scripts')
