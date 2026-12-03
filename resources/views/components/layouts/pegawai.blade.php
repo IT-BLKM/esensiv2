@@ -10,10 +10,12 @@
      * Menambah menu = menambah baris di sini + route dengan nama tersebut.
      * `pola` dipakai menandai menu aktif, termasuk route turunan
      * (pengajuan.create, dst.) yang menyusul di issue fitur masing-masing.
+     * Presensi di urutan pertama (paling kiri) karena tombolnya lingkaran
+     * besar dan mencolok (issue #164).
      */
     $menu = [
-        ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'dashboard', 'pola' => 'dashboard'],
         ['label' => 'Presensi', 'icon' => 'presensi', 'route' => 'presensi.index', 'pola' => 'presensi.*'],
+        ['label' => 'Dashboard', 'icon' => 'dashboard', 'route' => 'dashboard', 'pola' => 'dashboard'],
         ['label' => 'TUKIN', 'icon' => 'tukin', 'route' => 'tukin.index', 'pola' => 'tukin.*'],
         ['label' => 'Histori', 'icon' => 'histori', 'route' => 'histori.index', 'pola' => 'histori.*'],
         ['label' => 'Pengajuan', 'icon' => 'pengajuan', 'route' => 'pengajuan.index', 'pola' => 'pengajuan.*'],
