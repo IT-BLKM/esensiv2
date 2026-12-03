@@ -238,6 +238,58 @@ it('updates a jam kerja and flashes a success message', function () {
     ]);
 });
 
+it('renders the WFH checkbox on the create and edit forms', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $jamKerja = jamKerjaUntukCrud();
+
+    $this->actingAs($admin)->get(route('admin.jam-kerja.create'))
+        ->assertOk()
+        ->assertSee('WFH — izinkan absen dari luar radius kantor')
+        ->assertSee('name="wfh"', false)
+        ->assertSee('value="0"', false);
+
+    $jamKerja->update(['wfh' => true]);
+
+    $this->actingAs($admin)->get(route('admin.jam-kerja.edit', $jamKerja))
+        ->assertOk()
+        ->assertSee('name="wfh"', false)
+        ->assertSee('checked', false);
+});
+
+it('toggles the WFH flag through the edit form', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $jamKerja = jamKerjaUntukCrud();
+
+    // Checkbox dicentang: input checkbox (bukan hidden) yang menang.
+    $this->actingAs($admin)->put(route('admin.jam-kerja.update', $jamKerja), [
+        ...dataJamKerjaValid(),
+        'wfh' => '1',
+    ])->assertSessionHasNoErrors();
+
+    expect($jamKerja->fresh()->wfh)->toBeTrue();
+
+    // Checkbox dilepas: hidden input di depannya mengirim "0".
+    $this->actingAs($admin)->put(route('admin.jam-kerja.update', $jamKerja), [
+        ...dataJamKerjaValid(),
+        'wfh' => '0',
+    ])->assertSessionHasNoErrors();
+
+    expect($jamKerja->fresh()->wfh)->toBeFalse();
+});
+
+it('creates a WFH shift when the checkbox is sent', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->post(route('admin.jam-kerja.store'), [
+        ...dataJamKerjaValid(),
+        'kode' => 'WFHF',
+        'nama' => 'Shift WFH',
+        'wfh' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('jam_kerja', ['kode' => 'WFHF', 'wfh' => true]);
+});
+
 it('rejects an update that uses another jam kerja kode', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $jamKerja = jamKerjaUntukCrud();

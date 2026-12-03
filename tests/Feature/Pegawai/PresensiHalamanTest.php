@@ -388,3 +388,24 @@ it('does not warn before akhir_masuk', function () {
         ->assertSee('Absen Masuk')
         ->assertDontSee('Absen Masuk (Telat)');
 });
+
+it("exposes the WFH flag of today's shift", function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+
+    // Shift biasa: radius berlaku, tidak ada badge WFH.
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('data-wfh="0"', false)
+        ->assertDontSee('>WFH</span>', false);
+
+    $shift->update(['wfh' => true]);
+
+    // Shift WFH: flag terbaca browser, badge tampil, subtitle berubah.
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('data-wfh="1"', false)
+        ->assertSee('>WFH</span>', false)
+        ->assertSee('Shift WFH — lokasi tetap direkam untuk riwayat, radius kantor tidak berlaku.');
+});

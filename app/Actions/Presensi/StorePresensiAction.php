@@ -68,7 +68,15 @@ class StorePresensiAction
         $dlHariIni = ($this->cariDlHariIni)($pegawai, $sekarang);
         $dlSetengah = $dlHariIni?->mode_dl === Pengajuan::MODE_DL_SETENGAH;
 
-        $this->pastikanDalamRadius($koordinat);
+        /*
+         * Shift WFH (#160) boleh absen dari luar radius kantor. Koordinat
+         * tetap diminta dan direkam untuk riwayat; hanya validasi radius
+         * yang dilewati. Wajah tetap wajib terdeteksi.
+         */
+        if (! $shift->wfh) {
+            $this->pastikanDalamRadius($koordinat);
+        }
+
         [$isiFoto, $ekstensiFoto] = $this->bacaFoto($data['foto']);
 
         $pathFoto = null;

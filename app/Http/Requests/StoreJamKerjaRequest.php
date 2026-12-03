@@ -32,6 +32,7 @@ class StoreJamKerjaRequest extends FormRequest
             'jam_masuk' => ['required', 'date_format:H:i', 'after_or_equal:awal_masuk'],
             'akhir_masuk' => ['required', 'date_format:H:i', 'after_or_equal:jam_masuk'],
             'jam_pulang' => ['required', 'date_format:H:i', 'after_or_equal:akhir_masuk'],
+            'wfh' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -59,6 +60,7 @@ class StoreJamKerjaRequest extends FormRequest
             'jam_pulang.required' => 'Jam pulang wajib diisi.',
             'jam_pulang.date_format' => 'Jam pulang harus berformat HH:MM.',
             'jam_pulang.after_or_equal' => 'Jam pulang tidak boleh lebih awal dari jam akhir masuk.',
+            'wfh.boolean' => 'Flag WFH tidak valid.',
         ];
     }
 }

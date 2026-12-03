@@ -60,7 +60,7 @@ class RekapKehadiranAction
      *     hariIni: array{
      *         tanggal: string,
      *         labelTanggal: string,
-     *         shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
+     *         shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string, wfh: bool}|null,
      *         status: string|null,
      *         statusLabel: string|null,
      *         jamMasuk: string|null,
@@ -132,7 +132,7 @@ class RekapKehadiranAction
      * @return array{
      *     tanggal: string,
      *     labelTanggal: string,
-     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
+     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string, wfh: bool}|null,
      *     status: string|null,
      *     statusLabel: string|null,
      *     jamMasuk: string|null,
@@ -500,12 +500,11 @@ class RekapKehadiranAction
     }
 
     /**
-     * @param  array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null  $shift
      * @param  list<string>  $kodeDiabaikan
      * @return array{
      *     tanggal: string,
      *     labelTanggal: string,
-     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
+     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string, wfh: bool}|null,
      *     status: string|null,
      *     statusLabel: string|null,
      *     jamMasuk: string|null,
@@ -549,6 +548,7 @@ class RekapKehadiranAction
                 'jamMasuk' => $this->formatJam($shift->jam_masuk) ?? '-',
                 'akhirMasuk' => $this->formatJam($shift->akhir_masuk) ?? '-',
                 'jamPulang' => $this->formatJam($shift->jam_pulang) ?? '-',
+                'wfh' => (bool) $shift->wfh,
             ],
             'status' => $presensi?->status,
             'statusLabel' => $presensi === null
