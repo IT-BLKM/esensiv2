@@ -41,6 +41,21 @@ it('lists every bottom navigation entry as a named route', function (string $lab
     'profil' => ['Profil', 'profil'],
 ]);
 
+it('places the prominent Presensi button at the far left of the bottom navigation', function () {
+    $pegawai = User::factory()->create(['role' => 'pegawai']);
+
+    $halaman = $this->actingAs($pegawai)->get(route('dashboard'))->assertOk()->getContent();
+
+    // Tautan dicek di dalam potongan <nav> saja, bukan di seluruh halaman.
+    $nav = substr($halaman, strpos($halaman, 'id="bottom-nav"'));
+    $posisiPresensi = strpos($nav, route('presensi.index'));
+    $posisiDashboard = strpos($nav, route('dashboard'));
+
+    expect($posisiPresensi)->toBeInt()
+        ->and($posisiDashboard)->toBeInt()
+        ->and($posisiPresensi)->toBeLessThan($posisiDashboard);
+});
+
 it('marks the navigation entry of the page being visited', function (string $namaRoute) {
     $pegawai = User::factory()->create(['role' => 'pegawai']);
 
