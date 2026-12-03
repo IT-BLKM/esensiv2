@@ -69,6 +69,7 @@ awal_masuk       time
 jam_masuk        time
 akhir_masuk      time
 jam_pulang       time
+wfh              boolean default false   -- WFH: absen diizinkan dari luar radius kantor
 created_at       datetime
 updated_at       datetime
 

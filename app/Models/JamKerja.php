@@ -29,7 +29,18 @@ class JamKerja extends Model
         'jam_masuk',
         'akhir_masuk',
         'jam_pulang',
+        'wfh',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'wfh' => 'boolean',
+        ];
+    }
 
     /**
      * Jadwal pegawai yang memakai shift ini.

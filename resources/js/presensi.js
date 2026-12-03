@@ -16,6 +16,9 @@ import 'leaflet/dist/leaflet.css';
  * 6. Absen pulang sebelum jam pulang dan setelah batas akhir (target +
  *    60 menit, #159) sama-sama meminta konfirmasi dulu; yang kedua
  *    memberi peringatan PSW4.
+ * 7. Shift WFH (#160): status radius berbunyi "radius tidak berlaku";
+ *    lokasi tetap diminta agar tombol absen bisa aktif dan koordinat
+ *    tetap tercatat untuk riwayat.
  *
  * Model: `tiny_face_detector` dari @vladmandic/face-api, disalin ke
  * public/models agar tidak bergantung CDN saat runtime.
@@ -35,6 +38,7 @@ if (root) {
 
 function mulaiPresensi(root) {
     const bisaAbsen = root.dataset.bisaAbsen === '1';
+    const wfh = root.dataset.wfh === '1';
     const kantor = {
         latitude: Number(root.dataset.kantorLatitude),
         longitude: Number(root.dataset.kantorLongitude),
@@ -553,7 +557,14 @@ function mulaiPresensi(root) {
                 }
 
                 if (teksRadius) {
-                    teksRadius.textContent = dalamRadius ? 'Di dalam radius kantor' : 'Di luar radius kantor';
+                    /*
+                     * Shift WFH (#160): radius kantor tidak berlaku, tapi
+                     * lokasi tetap diminta agar tombol absen bisa aktif
+                     * dan koordinat tetap tercatat untuk riwayat.
+                     */
+                    teksRadius.textContent = wfh
+                        ? 'Shift WFH — radius tidak berlaku'
+                        : (dalamRadius ? 'Di dalam radius kantor' : 'Di luar radius kantor');
                 }
 
                 inputKoordinat.value = `${state.koordinat.latitude},${state.koordinat.longitude}`;

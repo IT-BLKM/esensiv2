@@ -134,6 +134,24 @@ it('rejects a location outside the radius without creating a row or file', funct
         ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
+it('accepts a location outside the radius for a WFH shift', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $shift = shiftStorePresensi();
+    $shift->update(['wfh' => true]);
+    jadwalkanStorePresensi($pegawai, $shift);
+
+    // Koordinat sama persis dengan skenario luar radius di atas.
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertCreated()
+        ->assertJsonPath('status', 'success')
+        ->assertJsonPath('type', 'masuk');
+
+    // Koordinat tetap direkam untuk riwayat, hanya validasi yang dilewati.
+    expect(Presensi::query()->sole()->koordinat_masuk)->toBe(koordinatLuarPresensi())
+        ->and(Storage::disk('local')->allFiles())->not->toBe([]);
+});
+
 it('uses the radius saved by the admin instead of the config fallback', function () {
     Pengaturan::simpan('lokasi_latitude', '-2.91380858459444');
     Pengaturan::simpan('lokasi_longitude', '104.69505610526285');

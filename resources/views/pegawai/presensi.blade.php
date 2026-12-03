@@ -117,6 +117,7 @@
             data-store-url="{{ route('presensi.store') }}"
             data-jam-pulang="{{ $shift['jamPulang'] ?? '' }}"
             data-batas-awal-pulang="{{ $hariIni['batasAkhirPulang'] ?? '' }}"
+            data-wfh="{{ ($shift['wfh'] ?? false) ? '1' : '0' }}"
             data-zona-waktu="{{ config('presensi.zona_waktu', 'Asia/Jakarta') }}"
         >
             <div>
@@ -210,6 +211,10 @@
                             <span class="text-xs text-gray-600">
                                 {{ $shift['nama'] }} ({{ $shift['kode'] }}) · {{ $shift['jamMasuk'] }}–{{ $shift['jamPulang'] }}
                             </span>
+
+                            @if ($shift['wfh'] ?? false)
+                                <x-badge variant="info">WFH</x-badge>
+                            @endif
                         @endif
                     </div>
 
@@ -303,7 +308,12 @@
                 </div>
             </x-card>
 
-            <x-card title="Lokasi Anda" subtitle="Lokasi diambil otomatis. Server tetap memvalidasi radius.">
+            <x-card
+                title="Lokasi Anda"
+                :subtitle="($shift['wfh'] ?? false)
+                    ? 'Shift WFH — lokasi tetap direkam untuk riwayat, radius kantor tidak berlaku.'
+                    : 'Lokasi diambil otomatis. Server tetap memvalidasi radius.'"
+            >
                 <div class="flex flex-col gap-3">
                     <div
                         id="peta-presensi"

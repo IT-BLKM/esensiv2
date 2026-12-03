@@ -100,6 +100,30 @@
                     </div>
                 </div>
 
+                <div>
+                    <input type="hidden" name="wfh" value="0">
+                    <label for="wfh" class="flex items-start gap-2 text-sm text-gray-700">
+                        <input
+                            type="checkbox"
+                            id="wfh"
+                            name="wfh"
+                            value="1"
+                            @checked(old('wfh'))
+                            class="mt-0.5 h-4 w-4 rounded border-gray-300 accent-brand-600"
+                        >
+                        <span>
+                            <span class="font-medium text-gray-900">WFH — izinkan absen dari luar radius kantor</span>
+                            <span class="block text-xs text-gray-600">
+                                Pegawai dengan shift ini tetap wajib absen berwajah, tetapi lokasi di luar
+                                radius kantor tetap diterima. Berlaku untuk absen masuk dan pulang.
+                            </span>
+                        </span>
+                    </label>
+                    @error('wfh')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
                 <div class="flex items-center gap-3">
                     <x-button type="submit">Simpan jam kerja</x-button>
                     <a
