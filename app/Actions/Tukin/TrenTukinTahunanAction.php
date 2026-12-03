@@ -39,7 +39,7 @@ class TrenTukinTahunanAction
     {
         Gate::forUser($user)->authorize('viewAny', Pegawai::class);
 
-        $pegawai = Pegawai::query()->get(['id', 'jabatan']);
+        $pegawai = Pegawai::query()->get(['id', 'jabatan', 'created_at']);
         $nominal = TukinNominal::query()->pluck('nominal', 'jabatan');
         $presensi = Presensi::query()
             ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
@@ -69,11 +69,11 @@ class TrenTukinTahunanAction
                     ->values();
                 $koreksiPegawai = $koreksi->get($bulan.'|'.$item->id) ?? collect();
 
-                if ($presensiBulan->isEmpty() && $koreksiPegawai->isEmpty()) {
-                    continue;
-                }
-
-                $hasilHitung = $this->hitungTukin->dariPresensi($presensiBulan, $awal, $akhir);
+                /*
+                 * Jangan lewati bulan tanpa baris presensi: hari kerja yang
+                 * tidak pernah diabsen tetap dinilai TL3/PSW4 (#167).
+                 */
+                $hasilHitung = $this->hitungTukin->dariPresensi($item, $presensiBulan, $awal, $akhir);
                 $nominalPegawai = $nominal->get((string) $item->getAttribute('jabatan'));
                 $lengkap = ($this->lengkapiTukin)(
                     $hasilHitung,

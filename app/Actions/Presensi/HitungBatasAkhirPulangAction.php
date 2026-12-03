@@ -14,7 +14,9 @@ use Carbon\CarbonImmutable;
  * - Batas akhir pulang = target pulang (jam_pulang + menit keterlambatan)
  *   + 60 menit; tanpa keterlambatan batasnya jam_pulang + 60 menit.
  * - PSW4 (langsung, tidak bertingkat) bila absen pulang melewati batas itu,
- *   atau bila hadir tanpa absen pulang setelah shift berakhir.
+ *   termasuk bila hadir tanpa absen pulang setelah batas akhir terlewati.
+ *   Batas akhir (bukan `jam_pulang`) dipakai agar pegawai tetap punya waktu
+ *   mengganti keterlambatan sebelum dinilai PSW4 (issue #167).
  *
  * Dipakai potongan TUKIN dan laporan harian supaya keputusannya sama.
  * Pengecualian sama dengan aturan PSW lain: shift `kode_jam_kerja_diabaikan`
@@ -53,10 +55,10 @@ class HitungBatasAkhirPulangAction
     }
 
     /**
-     * PSW4 bila absen pulang melewati batas akhir atau hadir tanpa absen
-     * pulang setelah shift berakhir. Hari ini dinilai terhadap jam sekarang;
-     * hari berikutnya pasti PSW4, hari sebelumnya tidak (masalahnya sudah
-     * selesai lewat jam keluar yang tercatat atau memang tidak dinilai).
+     * PSW4 bila absen pulang melewati batas akhir, atau bila hadir tanpa absen
+     * pulang dan batas akhir sudah terlewati. Hari ini dinilai terhadap jam
+     * sekarang; hari yang sudah lewat pasti PSW4, hari yang belum lewat belum
+     * bisa diputuskan.
      */
     public function psw4(Presensi $presensi, ?JamKerja $shift = null): bool
     {
@@ -66,14 +68,17 @@ class HitungBatasAkhirPulangAction
             return false;
         }
 
-        if ($presensi->jam_keluar === null) {
-            return $this->shiftBerakhir($presensi, (string) $shift->jam_pulang);
-        }
-
         $batas = ($this)($presensi, $shift);
 
-        return $batas !== null
-            && $this->waktu((string) $presensi->tgl_presensi, (string) $presensi->jam_keluar)->gt($batas);
+        if ($batas === null) {
+            return false;
+        }
+
+        if ($presensi->jam_keluar === null) {
+            return $this->sekarang()->gt($batas);
+        }
+
+        return $this->waktu((string) $presensi->tgl_presensi, (string) $presensi->jam_keluar)->gt($batas);
     }
 
     /**
@@ -103,26 +108,6 @@ class HitungBatasAkhirPulangAction
         }
 
         return $shift;
-    }
-
-    /**
-     * Hadir tanpa absen pulang baru dianggap PSW4 setelah shift berakhir.
-     * Hari ini yang belum melewati jam pulang belum bisa diputuskan.
-     */
-    private function shiftBerakhir(Presensi $presensi, string $jamPulang): bool
-    {
-        $tanggal = CarbonImmutable::parse((string) $presensi->tgl_presensi)->startOfDay();
-        $sekarang = $this->sekarang();
-
-        if ($tanggal->lt($sekarang->startOfDay())) {
-            return true;
-        }
-
-        if ($tanggal->gt($sekarang->startOfDay())) {
-            return false;
-        }
-
-        return $sekarang->gte($this->waktu((string) $presensi->tgl_presensi, $jamPulang));
     }
 
     private function waktu(string $tanggal, string $jam): CarbonImmutable

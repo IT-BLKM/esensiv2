@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\Tukin\TrenTukinTahunanAction;
 use App\Models\JamKerja;
+use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Presensi;
 use App\Models\User;
@@ -119,6 +121,31 @@ it('shows per-department recap and yearly trend', function () {
         ->assertSee('Rekap per departemen')
         ->assertSee('Tren potongan 2026')
         ->assertSee('November');
+});
+
+it('includes untouched scheduled days in the yearly trend', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $shift = shiftTukin();
+    $pegawai = pegawaiTukin();
+    $pegawai->forceFill([
+        'created_at' => CarbonImmutable::parse('2026-01-01 00:00:00', 'Asia/Jakarta'),
+    ])->save();
+
+    KonfigurasiJamKerja::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'hari' => 'Rabu',
+    ]);
+
+    // Rabu pertama November 2026: satu hari terjadwal tanpa presensi.
+    $this->travelTo(CarbonImmutable::parse('2026-11-04 10:00:00', 'Asia/Jakarta'));
+
+    $hasil = app(TrenTukinTahunanAction::class)($admin, 2026);
+    $november = collect($hasil)->firstWhere('bulan', 11);
+
+    expect($november['pegawaiKena'])->toBe(1)
+        ->and($november['totalPersenTl'])->toBe(2.5)
+        ->and($november['totalPersenPsw'])->toBe(0.0);
 });
 
 it('downloads the per-pegawai tukin slip as pdf', function () {

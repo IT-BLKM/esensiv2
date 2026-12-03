@@ -38,7 +38,7 @@ class RekapTukinSemuaPegawaiAction
         $pegawai = Pegawai::query()
             ->with('departemen:id,nama')
             ->orderBy('nama')
-            ->get(['id', 'nip', 'nama', 'jabatan', 'id_dept']);
+            ->get(['id', 'nip', 'nama', 'jabatan', 'id_dept', 'created_at']);
 
         $nominal = TukinNominal::query()->pluck('nominal', 'jabatan');
         $koreksi = $this->ambilKoreksi->semua($tahun, $bulan);

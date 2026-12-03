@@ -27,8 +27,13 @@ use Illuminate\Support\Collection;
  * HitungPenggantianKeterlambatanAction: TL 0 bila pegawai memenuhi jendela
  * pulang pengganti pada hari yang sama. PSW1–PSW3 dihitung otomatis dari
  * `jam_keluar` terhadap `jam_pulang` shift; PSW4 langsung bila absen pulang
- * melewati batas akhir atau tanpa absen pulang setelah shift berakhir
+ * melewati batas akhir atau tanpa absen pulang setelah batas akhir
  * (HitungBatasAkhirPulangAction, issue #159).
+ *
+ * Hari kerja terjadwal yang tidak punya baris presensi sama sekali ikut
+ * dinilai lewat HitungHariTanpaPresensiAction (issue #167): TL3 setelah batas
+ * akhir masuk dan PSW4 setelah batas akhir pulang, sehingga satu hari tanpa
+ * absen sama sekali terkena TL3 + PSW4.
  */
 class HitungPotonganTunjanganKinerjaAction
 {
@@ -42,6 +47,7 @@ class HitungPotonganTunjanganKinerjaAction
         private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly AmbilTingkatTunjanganAction $ambilTingkat,
+        private readonly HitungHariTanpaPresensiAction $hariTanpaPresensi,
     ) {}
 
     /**
@@ -100,7 +106,11 @@ class HitungPotonganTunjanganKinerjaAction
             ->orderBy('tgl_presensi')
             ->get();
 
-        return $this->ringkas($presensi, $mulai, $selesai);
+        return $this->ringkas(
+            $this->lengkapiHariTanpaPresensi($pegawai, $presensi, $mulai, $selesai),
+            $mulai,
+            $selesai,
+        );
     }
 
     /**
@@ -110,13 +120,44 @@ class HitungPotonganTunjanganKinerjaAction
      * @param  Collection<int, Presensi>  $presensi
      * @return array<string, mixed>
      */
-    public function dariPresensi(Collection $presensi, CarbonInterface $mulai, CarbonInterface $selesai): array
+    public function dariPresensi(Pegawai $pegawai, Collection $presensi, CarbonInterface $mulai, CarbonInterface $selesai): array
     {
+        $mulai = CarbonImmutable::parse($mulai->format('Y-m-d'))->startOfDay();
+        $selesai = CarbonImmutable::parse($selesai->format('Y-m-d'))->startOfDay();
+
         return $this->ringkas(
-            $presensi,
-            CarbonImmutable::parse($mulai->format('Y-m-d'))->startOfDay(),
-            CarbonImmutable::parse($selesai->format('Y-m-d'))->startOfDay(),
+            $this->lengkapiHariTanpaPresensi($pegawai, $presensi, $mulai, $selesai),
+            $mulai,
+            $selesai,
         );
+    }
+
+    /**
+     * Gabungkan baris presensi nyata dengan hari kerja terjadwal yang tidak
+     * punya presensi, lalu urutkan per tanggal (issue #167).
+     *
+     * @param  Collection<int, Presensi>  $presensi
+     * @return Collection<int, Presensi>
+     */
+    private function lengkapiHariTanpaPresensi(
+        Pegawai $pegawai,
+        Collection $presensi,
+        CarbonImmutable $mulai,
+        CarbonImmutable $selesai,
+    ): Collection {
+        $tanggalAda = $presensi
+            ->map(fn (Presensi $item): string => (string) $item->tgl_presensi)
+            ->all();
+        $tanpaPresensi = ($this->hariTanpaPresensi)($pegawai, $mulai, $selesai, $tanggalAda);
+
+        if ($tanpaPresensi === []) {
+            return $presensi;
+        }
+
+        return $presensi
+            ->concat($tanpaPresensi)
+            ->sortBy(fn (Presensi $item): string => (string) $item->tgl_presensi)
+            ->values();
     }
 
     /**
