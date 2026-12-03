@@ -1,7 +1,9 @@
 <?php
 
 use App\Actions\Laporan\HitungPotonganTunjanganKinerjaAction;
+use App\Models\HariLibur;
 use App\Models\JamKerja;
+use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\Presensi;
@@ -381,4 +383,258 @@ it('accumulates only unreplaced lateness in the monthly percentage', function ()
         ->and($hasil['ringkasan']['totalMenitDiganti'])->toBe(22)
         ->and($hasil['ringkasan']['totalPersenTl'])->toBe(1.0)
         ->and($hasil['ringkasan']['totalPersen'])->toBe(1.0);
+});
+
+/**
+ * Pegawai dengan tanggal dibuat lebih awal supaya potongan hari kerja lama
+ * tidak terlewat hanya karena data pegawai baru dibuat hari ini.
+ */
+function pegawaiTunjanganTerjadwal(): Pegawai
+{
+    $pegawai = Pegawai::factory()->create();
+    $pegawai->forceFill([
+        'created_at' => CarbonImmutable::parse('2026-01-01 00:00:00', 'Asia/Jakarta'),
+    ])->save();
+
+    return $pegawai;
+}
+
+/**
+ * @param  list<string>  $hari
+ */
+function jadwalkanTunjangan(Pegawai $pegawai, JamKerja $shift, array $hari): void
+{
+    foreach ($hari as $namaHari) {
+        KonfigurasiJamKerja::factory()->create([
+            'id_pegawai' => $pegawai->id,
+            'id_jam_kerja' => $shift->id,
+            'hari' => $namaHari,
+        ]);
+    }
+}
+
+it('applies TL3 to a scheduled day without attendance after the check-in limit', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['tanggal'])->toBe('2026-11-25')
+        ->and($hasil['baris'][0]['jamMasuk'])->toBeNull()
+        ->and($hasil['baris'][0]['jamKeluar'])->toBeNull()
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL3')
+        ->and($hasil['baris'][0]['persenTl'])->toBe(2.5)
+        ->and($hasil['baris'][0]['levelPsw'])->toBeNull();
+});
+
+it('does not evaluate a scheduled day before the check-in limit', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 09:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toBe([])
+        ->and($hasil['ringkasan']['totalPersen'])->toBe(0.0);
+});
+
+it('applies TL3 and PSW4 to a scheduled day with no attendance at all', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 17:01:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL3')
+        ->and($hasil['baris'][0]['levelPsw'])->toBe('PSW4')
+        ->and($hasil['baris'][0]['persenTotal'])->toBe(5.0)
+        ->and($hasil['ringkasan']['jumlahTl3'])->toBe(1)
+        ->and($hasil['ringkasan']['jumlahPsw4'])->toBe(1)
+        ->and($hasil['ringkasan']['totalPersen'])->toBe(5.0);
+});
+
+it('does not apply PSW4 at the exact check-out limit', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 17:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'][0]['levelTl'])->toBe('TL3')
+        ->and($hasil['baris'][0]['levelPsw'])->toBeNull();
+});
+
+it('does not decide a missing check-out until the check-out limit', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:30:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+
+    presensiTunjangan($pegawai, $shift, '2026-11-25', '07:30:00', null);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull();
+});
+
+it('does not evaluate days without an explicit schedule', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    shiftTunjangan();
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toBe([]);
+});
+
+it('skips holidays and approved leave without attendance rows', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu', 'Kamis']);
+
+    HariLibur::factory()->create(['tanggal' => '2026-11-25']);
+    Pengajuan::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => null,
+        'tanggal_mulai' => '2026-11-26',
+        'tanggal_berakhir' => '2026-11-26',
+        'jenis' => 'dl',
+        'mode_dl' => 'setengah',
+        'keterangan' => 'Dinas luar setengah hari',
+        'status' => 'approved',
+    ]);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-26'),
+    );
+
+    expect($hasil['baris'])->toBe([]);
+});
+
+it('skips excluded shifts for days without attendance', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan('JK03');
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toBe([]);
+});
+
+it('skips scheduled days before the employee record was created', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = Pegawai::factory()->create();
+    $pegawai->forceFill([
+        'created_at' => CarbonImmutable::parse('2026-11-20 00:00:00', 'Asia/Jakarta'),
+    ])->save();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-18'),
+        CarbonImmutable::parse('2026-11-18'),
+    );
+
+    expect($hasil['baris'])->toBe([]);
+});
+
+it('does not create rows for scheduled days in the future', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu', 'Kamis']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-26'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['tanggal'])->toBe('2026-11-25');
+});
+
+it('does not duplicate a scheduled day that already has an attendance row', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+    presensiTunjangan($pegawai, $shift, '2026-11-25', '07:30:00', null);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['levelTl'])->toBeNull();
+});
+
+it('includes missing scheduled days when calculating from a preloaded collection', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)->dariPresensi(
+        $pegawai,
+        collect(),
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL3');
 });
