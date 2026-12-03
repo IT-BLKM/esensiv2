@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laporan;
 
+use App\Actions\Presensi\HitungBatasAkhirPulangAction;
 use App\Actions\Presensi\HitungMenitPulangCepatAction;
 use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Actions\Presensi\HitungPenggantianKeterlambatanAction;
@@ -24,8 +25,10 @@ use Illuminate\Support\Collection;
  *
  * Frasa "bila tidak mengganti waktu keterlambatan" dijalankan lewat
  * HitungPenggantianKeterlambatanAction: TL 0 bila pegawai memenuhi jendela
- * pulang pengganti pada hari yang sama. PSW dihitung otomatis dari
- * `jam_keluar` terhadap `jam_pulang` shift.
+ * pulang pengganti pada hari yang sama. PSW1–PSW3 dihitung otomatis dari
+ * `jam_keluar` terhadap `jam_pulang` shift; PSW4 langsung bila absen pulang
+ * melewati batas akhir atau tanpa absen pulang setelah shift berakhir
+ * (HitungBatasAkhirPulangAction, issue #159).
  */
 class HitungPotonganTunjanganKinerjaAction
 {
@@ -36,6 +39,7 @@ class HitungPotonganTunjanganKinerjaAction
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungMenitPulangCepatAction $hitungMenitPulangCepat,
+        private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly AmbilTingkatTunjanganAction $ambilTingkat,
     ) {}
@@ -377,10 +381,17 @@ class HitungPotonganTunjanganKinerjaAction
             return [null, null];
         }
 
+        /*
+         * PSW4 (#159): absen pulang melewati batas akhir (target pulang +
+         * 60 menit) atau hadir tanpa absen pulang setelah shift berakhir.
+         * Ini bukan pulang lebih awal, jadi menit pulang cepatnya nol.
+         */
+        if (($this->batasAkhirPulang)->psw4($presensi)) {
+            return [self::LEVEL_TANPA_PULANG, null];
+        }
+
         if ($presensi->jam_keluar === null) {
-            return $this->belumAbsenPulang($presensi, $jamPulang)
-                ? [self::LEVEL_TANPA_PULANG, null]
-                : [null, null];
+            return [null, null];
         }
 
         $menit = ($this->hitungMenitPulangCepat)($presensi);
@@ -390,26 +401,6 @@ class HitungPotonganTunjanganKinerjaAction
         }
 
         return [$this->tingkat('pulang_cepat', $menit)['level'] ?? null, $menit];
-    }
-
-    /**
-     * Baris hadir tanpa jam keluar baru dianggap PSW4 setelah shift berakhir.
-     * Hari ini yang belum melewati jam pulang belum bisa diputuskan.
-     */
-    private function belumAbsenPulang(Presensi $presensi, string $jamPulang): bool
-    {
-        $tanggal = CarbonImmutable::parse((string) $presensi->tgl_presensi)->startOfDay();
-        $sekarang = $this->sekarang();
-
-        if ($tanggal->lt($sekarang->startOfDay())) {
-            return true;
-        }
-
-        if ($tanggal->gt($sekarang->startOfDay())) {
-            return false;
-        }
-
-        return $sekarang->gte($this->waktu($presensi->tgl_presensi, $jamPulang));
     }
 
     private function formatJam(?string $jam): ?string
@@ -452,16 +443,6 @@ class HitungPotonganTunjanganKinerjaAction
         $tingkat = $this->daftarTingkat($kunci)->firstWhere('level', $level);
 
         return (float) ($tingkat['persen'] ?? 0.0);
-    }
-
-    private function waktu(string $tanggal, string $jam): CarbonImmutable
-    {
-        return CarbonImmutable::parse("{$tanggal} {$jam}", (string) config('presensi.zona_waktu', 'Asia/Jakarta'));
-    }
-
-    private function sekarang(): CarbonImmutable
-    {
-        return CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'));
     }
 
     /**

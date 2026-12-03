@@ -363,7 +363,7 @@ it('rejects a check in before awal_masuk', function () {
         ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
-it('rejects a check in after akhir_masuk', function () {
+it('accepts a check in after akhir_masuk as a late arrival', function () {
     [$user, $pegawai] = akunStorePresensi();
     jadwalkanStorePresensi($pegawai, shiftStorePresensi());
 
@@ -371,10 +371,28 @@ it('rejects a check in after akhir_masuk', function () {
 
     $this->actingAs($user)
         ->postJson(route('presensi.store'), payloadStorePresensi())
-        ->assertStatus(422)
-        ->assertJsonPath('type', 'waktu');
+        ->assertCreated();
 
-    expect(Presensi::query()->count())->toBe(0);
+    expect(Presensi::query()->sole()->jam_masuk)->toBe('09:31:00');
+});
+
+it('allows the checkout flow after a late check in', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 09:31:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi())
+        ->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:05:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk();
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:05:00');
 });
 
 it('accepts a late check in until akhir_masuk', function () {

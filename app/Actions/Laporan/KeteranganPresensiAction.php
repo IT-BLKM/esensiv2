@@ -42,11 +42,19 @@ class KeteranganPresensiAction
         }
 
         $menitPulangCepat = (int) ($item['menitPulangCepat'] ?? 0);
+        $levelPsw = $klasifikasi['levelPsw'] ?? null;
 
         if ($menitPulangCepat > 0) {
-            $levelPsw = $klasifikasi['levelPsw'] ?? null;
             $bagian[] = "Pulang cepat {$menitPulangCepat} menit"
                 .(is_string($levelPsw) ? " ({$levelPsw})" : '');
+        } elseif ($levelPsw === 'PSW4') {
+            /*
+             * PSW4 (#159) bukan pulang lebih awal: melewati batas akhir
+             * absen pulang atau belum absen pulang setelah shift berakhir.
+             */
+            $bagian[] = ($item['jamKeluar'] ?? null) === null
+                ? 'Belum absen pulang (PSW4)'
+                : 'Absen pulang melewati batas (PSW4)';
         }
 
         return $bagian === [] ? 'Tepat Waktu' : implode('; ', $bagian);

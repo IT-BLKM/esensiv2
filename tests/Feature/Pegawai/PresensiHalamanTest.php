@@ -349,3 +349,42 @@ it('renders a prominent overlay for attendance success and failure messages', fu
         ->assertSee('id="overlay-presensi-ikon-gagal"', false)
         ->assertSee('id="overlay-presensi-tutup"', false);
 });
+
+it('exposes the late checkout limit for the PSW4 confirmation', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, ['id_jam_kerja' => $shift->id, 'jam_masuk' => '07:30:00']);
+
+    // Tanpa keterlambatan: batas = 16:00 + 60 menit.
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('data-batas-awal-pulang="17:00"', false);
+});
+
+it('warns when checking in after akhir_masuk', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, shiftHalamanPresensi());
+
+    // 03:00 UTC = 10:00 WIB, lewat akhir_masuk 09:30.
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 03:00:00'));
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('Batas absen masuk pukul 09:30 sudah lewat; absen akan tercatat terlambat')
+        ->assertSee('Absen Masuk (Telat)');
+});
+
+it('does not warn before akhir_masuk', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, shiftHalamanPresensi());
+
+    // 01:00 UTC = 08:00 WIB, masih sebelum akhir_masuk 09:30.
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 01:00:00'));
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertDontSee('sudah lewat')
+        ->assertSee('Absen Masuk')
+        ->assertDontSee('Absen Masuk (Telat)');
+});

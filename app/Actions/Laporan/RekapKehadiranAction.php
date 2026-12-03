@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laporan;
 
+use App\Actions\Presensi\HitungBatasAkhirPulangAction;
 use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Actions\Presensi\HitungPenggantianKeterlambatanAction;
 use App\Models\HariLibur;
@@ -19,6 +20,7 @@ class RekapKehadiranAction
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
+        private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
     ) {}
 
     /**
@@ -58,7 +60,7 @@ class RekapKehadiranAction
      *     hariIni: array{
      *         tanggal: string,
      *         labelTanggal: string,
-     *         shift: array{kode: string, nama: string, jamMasuk: string, jamPulang: string}|null,
+     *         shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
      *         status: string|null,
      *         statusLabel: string|null,
      *         jamMasuk: string|null,
@@ -66,7 +68,8 @@ class RekapKehadiranAction
      *         menitTerlambat: int,
      *         terlambat: bool,
      *         hariLibur: bool,
-     *         penggantian: array<string, mixed>|null
+     *         penggantian: array<string, mixed>|null,
+     *         batasAkhirPulang: string|null
      *     },
      *     bulanIni: array{
      *         label: string,
@@ -129,7 +132,7 @@ class RekapKehadiranAction
      * @return array{
      *     tanggal: string,
      *     labelTanggal: string,
-     *     shift: array{kode: string, nama: string, jamMasuk: string, jamPulang: string}|null,
+     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
      *     status: string|null,
      *     statusLabel: string|null,
      *     jamMasuk: string|null,
@@ -137,7 +140,8 @@ class RekapKehadiranAction
      *     menitTerlambat: int,
      *     terlambat: bool,
      *     hariLibur: bool,
-     *     penggantian: array<string, mixed>|null
+     *     penggantian: array<string, mixed>|null,
+     *     batasAkhirPulang: string|null
      * }
      */
     public function hariIni(Pegawai $pegawai): array
@@ -496,12 +500,12 @@ class RekapKehadiranAction
     }
 
     /**
-     * @param  array{kode: string, nama: string, jamMasuk: string, jamPulang: string}|null  $shift
+     * @param  array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null  $shift
      * @param  list<string>  $kodeDiabaikan
      * @return array{
      *     tanggal: string,
      *     labelTanggal: string,
-     *     shift: array{kode: string, nama: string, jamMasuk: string, jamPulang: string}|null,
+     *     shift: array{kode: string, nama: string, jamMasuk: string, akhirMasuk: string, jamPulang: string}|null,
      *     status: string|null,
      *     statusLabel: string|null,
      *     jamMasuk: string|null,
@@ -512,7 +516,8 @@ class RekapKehadiranAction
      *     menitTerlambat: int,
      *     terlambat: bool,
      *     hariLibur: bool,
-     *     penggantian: array<string, mixed>|null
+     *     penggantian: array<string, mixed>|null,
+     *     batasAkhirPulang: string|null
      * }
      */
     private function ringkasHariIni(
@@ -522,6 +527,15 @@ class RekapKehadiranAction
         array $kodeDiabaikan,
     ): array {
         $menitTerlambat = $presensi === null ? 0 : $this->menitTerlambat($presensi, $kodeDiabaikan);
+
+        /*
+         * Batas akhir absen pulang (#159) untuk konfirmasi peringatan PSW4
+         * di halaman presensi. Baris tanpa presensi atau tanpa jam pulang
+         * tidak punya batas yang bisa dipastikan.
+         */
+        $batasAkhirPulang = $presensi === null || $shift === null
+            ? null
+            : (($this->batasAkhirPulang)($presensi, $shift)?->format('H:i'));
 
         return [
             'tanggal' => $sekarang->toDateString(),
@@ -533,6 +547,7 @@ class RekapKehadiranAction
                 'kode' => $shift->kode,
                 'nama' => $shift->nama,
                 'jamMasuk' => $this->formatJam($shift->jam_masuk) ?? '-',
+                'akhirMasuk' => $this->formatJam($shift->akhir_masuk) ?? '-',
                 'jamPulang' => $this->formatJam($shift->jam_pulang) ?? '-',
             ],
             'status' => $presensi?->status,
@@ -548,6 +563,7 @@ class RekapKehadiranAction
             'terlambat' => $menitTerlambat > 0,
             'hariLibur' => HariLibur::padaTanggal($sekarang),
             'penggantian' => $presensi === null ? null : ($this->hitungPenggantian)($presensi),
+            'batasAkhirPulang' => $batasAkhirPulang,
         ];
     }
 

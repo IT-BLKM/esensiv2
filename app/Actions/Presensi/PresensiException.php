@@ -80,14 +80,6 @@ final class PresensiException extends RuntimeException
         );
     }
 
-    public static function setelahAkhirMasuk(string $akhirMasuk): self
-    {
-        return new self(
-            'waktu',
-            'Batas absen masuk sudah lewat pukul '.self::jam($akhirMasuk).'. Hubungi admin bila perlu koreksi.',
-        );
-    }
-
     public static function sebelumJamPulang(string $jamPulang): self
     {
         return new self(
