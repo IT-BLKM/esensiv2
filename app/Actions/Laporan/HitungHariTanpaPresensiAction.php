@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laporan;
 
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -33,6 +34,10 @@ class HitungHariTanpaPresensiAction
 
     /** @var array<string, array<string, true>> */
     private array $pengajuanCache = [];
+
+    public function __construct(
+        private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
+    ) {}
 
     /**
      * @param  list<string>  $tanggalAdaPresensi  Tanggal (Y-m-d) yang sudah punya baris presensi.
@@ -89,7 +94,11 @@ class HitungHariTanpaPresensiAction
             }
 
             $namaHari = KonfigurasiJamKerja::HARI[$tanggal->dayOfWeekIso - 1];
-            $shift = $jadwalPerHari->get($namaHari)?->jamKerja;
+            $shift = $this->tentukanShiftEfektif->untukBase(
+                $pegawai,
+                $tanggal,
+                $jadwalPerHari->get($namaHari)?->jamKerja,
+            );
 
             if (! $shift instanceof JamKerja || in_array($shift->kode, $kodeDiabaikan, true)) {
                 continue;

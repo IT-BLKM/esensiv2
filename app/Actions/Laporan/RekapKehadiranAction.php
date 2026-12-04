@@ -5,6 +5,7 @@ namespace App\Actions\Laporan;
 use App\Actions\Presensi\HitungBatasAkhirPulangAction;
 use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Actions\Presensi\HitungPenggantianKeterlambatanAction;
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -21,6 +22,7 @@ class RekapKehadiranAction
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
+        private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
     ) {}
 
     /**
@@ -482,12 +484,14 @@ class RekapKehadiranAction
 
         $namaHari = KonfigurasiJamKerja::HARI[$sekarang->dayOfWeekIso - 1];
 
-        return KonfigurasiJamKerja::query()
+        $shift = KonfigurasiJamKerja::query()
             ->with('jamKerja')
             ->where('id_pegawai', $pegawai->id)
             ->where('hari', $namaHari)
             ->first()
             ?->jamKerja;
+
+        return $this->tentukanShiftEfektif->untukBase($pegawai, $sekarang, $shift);
     }
 
     /**

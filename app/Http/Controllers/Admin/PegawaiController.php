@@ -7,6 +7,7 @@ use App\Actions\Pegawai\CariPegawaiAction;
 use App\Actions\Pegawai\CreatePegawaiAction;
 use App\Actions\Pegawai\DeletePegawaiAction;
 use App\Actions\Pegawai\UpdatePegawaiAction;
+use App\Actions\Wfh\AmbilPengaturanWfhAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePegawaiRequest;
 use App\Http\Requests\UpdatePegawaiRequest;
@@ -17,15 +18,20 @@ use Illuminate\View\View;
 
 class PegawaiController extends Controller
 {
-    public function index(Request $request, CariPegawaiAction $cari): View
-    {
+    public function index(
+        Request $request,
+        CariPegawaiAction $cari,
+        AmbilPengaturanWfhAction $ambilPengaturanWfh,
+    ): View {
         $this->authorize('managePegawai', Pegawai::class);
 
         $kataKunci = $request->string('q')->toString();
+        $wfh = $ambilPengaturanWfh();
 
         return view('admin.pegawai.index', [
             'pegawai' => $cari($kataKunci),
             'kataKunci' => $kataKunci,
+            'kelompokWfhMingguIni' => $wfh['aktif'] ? $wfh['kelompok_minggu_ini'] : null,
         ]);
     }
 

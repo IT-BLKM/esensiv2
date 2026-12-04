@@ -29,6 +29,7 @@ class Pegawai extends Model
         'nip',
         'nama',
         'jabatan',
+        'kelompok',
         'foto',
         'no_hp',
     ];

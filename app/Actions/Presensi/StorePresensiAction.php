@@ -4,6 +4,7 @@ namespace App\Actions\Presensi;
 
 use App\Actions\Pengajuan\CariPengajuanDlHariIniAction;
 use App\Actions\Pengaturan\AmbilLokasiKantorAction;
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -26,6 +27,7 @@ class StorePresensiAction
         private readonly CariPengajuanDlHariIniAction $cariDlHariIni,
         private readonly AmbilLokasiKantorAction $ambilLokasiKantor,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
+        private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
     ) {}
 
     /**
@@ -255,7 +257,7 @@ class StorePresensiAction
             throw PresensiException::jadwal();
         }
 
-        return $shift;
+        return $this->tentukanShiftEfektif->untukBase($pegawai, $sekarang, $shift) ?? $shift;
     }
 
     /**

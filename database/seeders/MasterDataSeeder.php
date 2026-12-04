@@ -36,7 +36,7 @@ class MasterDataSeeder extends Seeder
             ],
             [
                 'kode' => 'JK02',
-                'nama' => 'Jumat',
+                'nama' => 'Kantor',
                 'awal_masuk' => '07:00:00',
                 'jam_masuk' => '07:30:00',
                 'akhir_masuk' => '09:30:00',
@@ -49,6 +49,15 @@ class MasterDataSeeder extends Seeder
                 'jam_masuk' => '07:00:00',
                 'akhir_masuk' => '15:00:00',
                 'jam_pulang' => '21:00:00',
+            ],
+            [
+                'kode' => 'JWFH',
+                'nama' => 'Work From Home',
+                'awal_masuk' => '07:00:00',
+                'jam_masuk' => '07:30:00',
+                'akhir_masuk' => '09:30:00',
+                'jam_pulang' => '16:30:00',
+                'wfh' => true,
             ],
         ] as $shift) {
             JamKerja::updateOrCreate(['kode' => $shift['kode']], $shift);
