@@ -93,7 +93,7 @@
             };
 
             $alasanTombol = match ($mode) {
-                'masuk', 'keluar' => 'Nyalakan kamera, minta izin lokasi, lalu hadapkan wajah untuk mengaktifkan tombol.',
+                'masuk', 'keluar' => 'Kamera dan lokasi aktif otomatis. Izinkan aksesnya, lalu hadapkan wajah untuk mengaktifkan tombol.',
                 'dl-setengah' => 'DL setengah hari: cukup absen sekali hari ini, tanpa absen pulang.',
                 'dl-setengah-selesai' => 'Absen DL setengah hari sudah tercatat; absen pulang tidak diperlukan.',
                 'tanpa-shift' => 'Tidak ada shift terjadwal hari ini.',
@@ -110,6 +110,7 @@
             class="flex flex-col gap-4"
             data-mode="{{ $mode }}"
             data-bisa-absen="{{ $bisaAbsen ? '1' : '0' }}"
+            data-auto-kamera="{{ $bisaAbsen ? '1' : '0' }}"
             data-kantor-latitude="{{ $kantor['latitude'] }}"
             data-kantor-longitude="{{ $kantor['longitude'] }}"
             data-kantor-radius="{{ $kantor['radius'] }}"
@@ -120,20 +121,25 @@
             data-wfh="{{ ($shift['wfh'] ?? false) ? '1' : '0' }}"
             data-zona-waktu="{{ config('presensi.zona_waktu', 'Asia/Jakarta') }}"
         >
-            <div>
-                <h1 class="text-xl font-semibold text-gray-900">Presensi</h1>
-                <p class="mt-1 text-sm text-gray-600">Foto dan lokasi divalidasi ulang di server sebelum disimpan. Wajah wajib terdeteksi.</p>
+            <div class="flex items-center justify-between gap-2">
+                <h1 class="text-lg font-semibold text-gray-900">Presensi</h1>
+                <x-badge :variant="$variantStatus">{{ $labelStatus }}</x-badge>
             </div>
+            <p class="sr-only">Foto dan lokasi divalidasi ulang di server sebelum disimpan. Wajah wajib terdeteksi.</p>
 
-            {{-- Kamera dan tombol absen ditaruh paling atas agar tidak perlu scroll. --}}
-            <x-card title="Kamera & absen" subtitle="Nyalakan kamera, hadapkan wajah, lalu tekan tombol absen.">
-                <div class="flex flex-col gap-3">
+            {{--
+                Kamera dan tombol absen ditaruh paling atas tanpa header kartu agar
+                preview, status wajah, status radius, dan tombol absen muat satu
+                layar ponsel tanpa scroll (#170). Detail ringkasan ada di bawah.
+            --}}
+            <section class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm" aria-label="Kamera dan absen">
+                <div class="flex flex-col gap-2">
                     {{--
                         Tinggi frame = fraksi viewport (bukan rasio aspek), supaya frame kamera
-                        dan tombol absen selalu terlihat satu layar tanpa scroll (#157):
+                        dan tombol absen selalu terlihat satu layar tanpa scroll (#157/#170):
                         terlalu kecil sulit memosisikan wajah, terlalu besar menenggelamkan tombol.
                     --}}
-                    <div class="relative h-[40vh] min-h-44 max-h-72 overflow-hidden rounded-md bg-gray-900">
+                    <div class="relative h-[36svh] min-h-44 max-h-64 overflow-hidden rounded-md bg-gray-900">
                         <video
                             id="video-presensi"
                             class="h-full w-full -scale-x-100 object-cover object-center"
@@ -155,9 +161,14 @@
                         </div>
                     </div>
 
+                    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <p id="status-wajah" class="text-xs text-gray-600" role="status" aria-live="polite">Kamera belum aktif.</p>
+                        <span id="teks-radius" class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">Lokasi belum diambil</span>
+                    </div>
+
                     <div class="flex flex-wrap items-center gap-2">
                         <x-button type="button" id="tombol-kamera" variant="secondary" size="sm">Nyalakan kamera</x-button>
-                        <p id="status-wajah" class="text-sm text-gray-600" role="status" aria-live="polite">Kamera belum aktif.</p>
+                        <span id="petunjuk-kamera" class="text-xs text-gray-500">Kamera mencoba aktif otomatis saat halaman dibuka.</span>
                     </div>
 
                     <x-alert id="pesan-kamera" variant="danger" class="hidden" role="alert"></x-alert>
@@ -172,7 +183,7 @@
                         <x-alert variant="warning">Batas absen masuk pukul {{ $shift['akhirMasuk'] }} sudah lewat; absen akan tercatat terlambat.</x-alert>
                     @endif
 
-                    <form id="form-presensi" method="POST" action="{{ route('presensi.store') }}" class="flex flex-col gap-3">
+                    <form id="form-presensi" method="POST" action="{{ route('presensi.store') }}" class="flex flex-col gap-2">
                         @csrf
 
                         <input type="hidden" name="jenis" id="input-jenis" value="{{ $mode === 'keluar' ? 'keluar' : 'masuk' }}">
@@ -196,7 +207,7 @@
                         <x-alert id="pesan-presensi" variant="info" class="hidden" role="status" aria-live="polite"></x-alert>
                     </form>
                 </div>
-            </x-card>
+            </section>
 
             <x-card title="Status hari ini" :subtitle="$hariIni['labelTanggal']">
                 <div class="flex flex-col gap-3">
@@ -322,7 +333,7 @@
                         aria-label="Peta lokasi kantor dan posisi Anda"
                     ></div>
 
-                    <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                    <dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
                         <div class="rounded-md bg-gray-50 px-3 py-2">
                             <dt class="text-xs text-gray-600">Koordinat</dt>
                             <dd id="teks-koordinat" class="text-xs font-medium text-gray-900">Belum diambil</dd>
@@ -334,10 +345,6 @@
                         <div class="rounded-md bg-gray-50 px-3 py-2">
                             <dt class="text-xs text-gray-600">Akurasi</dt>
                             <dd id="teks-akurasi" class="text-xs font-medium text-gray-900">—</dd>
-                        </div>
-                        <div class="rounded-md bg-gray-50 px-3 py-2">
-                            <dt class="text-xs text-gray-600">Status radius</dt>
-                            <dd id="teks-radius" class="text-xs font-medium text-gray-900">—</dd>
                         </div>
                     </dl>
 

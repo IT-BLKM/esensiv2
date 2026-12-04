@@ -6,8 +6,11 @@ import 'leaflet/dist/leaflet.css';
  *
  * Urutan kerja:
  * 1. Model deteksi wajah dimuat dari public/models sejak halaman dibuka.
- * 2. Kamera baru diminta setelah pengguna menekan "Nyalakan kamera".
- * 3. Lokasi diminta setelah pengguna menekan "Ambil lokasi".
+ * 2. Kamera diminta otomatis saat halaman dibuka bila absen tersedia (#170).
+ *    Tombol "Nyalakan kamera" tetap ada sebagai fallback bila izin ditolak
+ *    atau browser memblokir permintaan otomatis.
+ * 3. Lokasi diambil otomatis saat halaman dibuka, dengan tombol minta izin
+ *    sebagai fallback.
  * 4. Tombol absen hanya aktif bila shift ada, kamera siap, lokasi siap, dan
  *    wajah terdeteksi. Bila model gagal dimuat atau melewati batas waktu,
  *    absen tetap bisa dilakukan (fallback issue #35) dengan pesan yang jelas.
@@ -48,6 +51,7 @@ function mulaiPresensi(root) {
     const video = document.getElementById('video-presensi');
     const placeholder = document.getElementById('placeholder-kamera');
     const tombolKamera = document.getElementById('tombol-kamera');
+    const petunjukKamera = document.getElementById('petunjuk-kamera');
     const tombolMuatModel = document.getElementById('tombol-muat-model');
     const wadahMuatModel = document.getElementById('wadah-muat-model');
     const statusWajah = document.getElementById('status-wajah');
@@ -317,7 +321,11 @@ function mulaiPresensi(root) {
         perbaruiTombol();
     }
 
-    function pesanKameraGagal(error) {
+    function pesanKameraGagal(error, streamAktif = false) {
+        if (error?.name === 'NotAllowedError' && streamAktif) {
+            return 'Browser memblokir pemutaran kamera otomatis. Tekan "Nyalakan kamera" untuk mencoba lagi.';
+        }
+
         if (error?.name === 'NotAllowedError') {
             return 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser lalu muat ulang halaman.';
         }
@@ -344,12 +352,14 @@ function mulaiPresensi(root) {
             return;
         }
 
+        let stream = null;
+
         state.kameraDiminta = true;
         tombolKamera.disabled = true;
         tombolKamera.textContent = 'Menyalakan kamera...';
 
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
+            stream = await navigator.mediaDevices.getUserMedia({
                 video: {
                     facingMode: 'user',
                     width: { ideal: 1280 },
@@ -364,15 +374,28 @@ function mulaiPresensi(root) {
             state.kameraSiap = true;
             placeholder?.classList.add('hidden');
             tombolKamera.classList.add('hidden');
+            petunjukKamera?.classList.add('hidden');
             sembunyikan(pesanKamera);
             perbaruiStatusWajah();
             perbaruiTombol();
             jadwalkanDeteksi();
         } catch (error) {
+            /*
+             * Bila getUserMedia berhasil tetapi video.play() diblokir (mis.
+             * kebijakan autoplay), stream harus dihentikan agar kamera tidak
+             * menyala diam-diam dan percobaan berikutnya bersih.
+             */
+            stream?.getTracks().forEach((track) => track.stop());
+
+            if (video) {
+                video.srcObject = null;
+            }
+
             state.kameraDiminta = false;
             tombolKamera.disabled = false;
             tombolKamera.textContent = 'Nyalakan kamera';
-            tampilkan(pesanKamera, pesanKameraGagal(error));
+            tombolKamera.classList.remove('hidden');
+            tampilkan(pesanKamera, pesanKameraGagal(error, stream !== null));
         }
     }
 
@@ -723,6 +746,12 @@ function mulaiPresensi(root) {
     perbaruiTombol();
 
     if (bisaAbsen) {
+        /*
+         * #170: kamera dan lokasi diminta otomatis saat halaman dibuka.
+         * Tombol "Nyalakan kamera" tetap tampil sebagai fallback bila izin
+         * ditolak atau browser memblokir permintaan otomatis.
+         */
+        nyalakanKamera();
         ambilLokasi();
     }
 }

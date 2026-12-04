@@ -105,6 +105,7 @@ it('renders the camera, map, and masuk state for an eligible pegawai', function 
         ->assertSee('id="halaman-presensi"', false)
         ->assertSee('data-mode="masuk"', false)
         ->assertSee('data-bisa-absen="1"', false)
+        ->assertSee('data-auto-kamera="1"', false)
         ->assertSee('data-models-url="'.asset('models').'"', false)
         ->assertSee('data-store-url="'.route('presensi.store').'"', false)
         ->assertSee('id="video-presensi"', false)
@@ -123,7 +124,10 @@ it('renders the camera, map, and masuk state for an eligible pegawai', function 
     $html = $response->getContent();
 
     expect(strpos($html, 'id="video-presensi"'))->toBeLessThan(strpos($html, 'id="peta-presensi"'))
-        ->and(strpos($html, 'id="form-presensi"'))->toBeLessThan(strpos($html, 'id="peta-presensi"'));
+        ->and(strpos($html, 'id="form-presensi"'))->toBeLessThan(strpos($html, 'id="peta-presensi"'))
+        ->and(strpos($html, 'id="teks-radius"'))->toBeLessThan(strpos($html, 'id="peta-presensi"'))
+        ->and(substr_count($html, 'id="teks-radius"'))->toBe(1)
+        ->and(strpos($html, 'aria-label="Kamera dan absen"'))->toBeLessThan(strpos($html, 'id="peta-presensi"'));
 
     expect(tombolAbsenNonaktif($response->getContent()))->toBeTrue();
 });
@@ -159,6 +163,7 @@ it('shows a holiday state and disables absen on a national holiday', function ()
     $response->assertOk()
         ->assertSee('data-mode="libur-nasional"', false)
         ->assertSee('data-bisa-absen="0"', false)
+        ->assertSee('data-auto-kamera="0"', false)
         ->assertSee('hari libur nasional')
         ->assertSee('Absen tidak tersedia');
 
@@ -173,6 +178,7 @@ it('disables absen and explains when there is no shift today', function () {
     $response->assertOk()
         ->assertSee('data-mode="tanpa-shift"', false)
         ->assertSee('data-bisa-absen="0"', false)
+        ->assertSee('data-auto-kamera="0"', false)
         ->assertSee('Tidak ada shift terjadwal hari ini')
         ->assertSee('Absen tidak tersedia');
 
