@@ -52,7 +52,7 @@ beforeEach(function () {
         'maks_bawa' => 0,
     ]);
     $this->cutiKuotaKecil = Cuti::factory()->create([
-        'kode' => 'C05',
+        'kode' => 'C06',
         'nama' => 'Cuti Kuota Kecil',
         'maks_hari' => 1,
         'kuota' => 0,

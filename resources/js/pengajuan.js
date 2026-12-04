@@ -1,9 +1,9 @@
 /*
  * Form pengajuan (#36): tampilkan hanya field yang relevan.
  *
- * - Cuti     : jenis cuti + penanda haji.
+ * - Cuti     : jenis cuti + penanda haji (C04) / rawat inap (C05).
  * - Dinas Luar: mode penuh/setengah.
- * - Sakit    : tidak butuh jenis cuti maupun mode DL.
+ * - Sakit    : hanya untuk data lama, tidak butuh jenis cuti maupun mode DL.
  *
  * Field yang disembunyikan juga dinonaktifkan agar tidak ikut terkirim.
  */
@@ -14,6 +14,8 @@ const blokModeDl = document.getElementById('blok-mode-dl');
 const modeDl = document.getElementById('mode_dl');
 const blokAlasanHaji = document.getElementById('blok-alasan-haji');
 const alasanHaji = document.getElementById('alasan_haji');
+const blokRawatInap = document.getElementById('blok-rawat-inap');
+const rawatInap = document.getElementById('rawat_inap');
 
 if (jenis) {
     const perbarui = () => {
@@ -52,6 +54,18 @@ if (jenis) {
 
             if (!tampilkanHaji) {
                 alasanHaji.checked = false;
+            }
+        }
+
+        const cutiSakit = pilihCuti && idCuti?.selectedOptions?.[0]?.dataset.kode === 'C05';
+
+        blokRawatInap?.classList.toggle('hidden', !cutiSakit);
+
+        if (rawatInap) {
+            rawatInap.disabled = !cutiSakit;
+
+            if (!cutiSakit) {
+                rawatInap.checked = false;
             }
         }
     };

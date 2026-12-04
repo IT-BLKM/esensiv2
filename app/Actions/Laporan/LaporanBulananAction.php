@@ -61,7 +61,7 @@ class LaporanBulananAction
         $akhir = $awal->endOfMonth();
 
         $presensi = Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->whereBetween('tgl_presensi', [$awal->toDateString(), $akhir->toDateString()])
             ->orderByDesc('tgl_presensi')
@@ -82,7 +82,7 @@ class LaporanBulananAction
                     'jamMasuk' => $this->formatJam($item->jam_masuk),
                     'jamKeluar' => $this->formatJam($item->jam_keluar),
                     'status' => $item->status,
-                    'statusLabel' => Presensi::LABEL_STATUS[$item->status] ?? ucfirst($item->status),
+                    'statusLabel' => $item->labelStatus(),
                     'kodeStatus' => $klasifikasi['kodeStatus'],
                     'kodeHari' => implode("\n", $klasifikasi['baris']),
                     'klasifikasi' => $klasifikasi,

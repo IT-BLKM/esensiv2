@@ -8,6 +8,7 @@
         ? null
         : $cuti->firstWhere('id', (int) $idCutiTerpilih);
     $tampilkanAlasanHaji = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C04';
+    $tampilkanRawatInap = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C05';
     $cutiTahunan = $cuti->firstWhere('kode', 'C01');
     $ringkasTahunan = $cutiTahunan === null ? null : ($sisa[$cutiTahunan->id] ?? null);
     $bisaLangsungSetujui = $bisaLangsungSetujui ?? false;
@@ -57,7 +58,10 @@
             @error('jenis') aria-invalid="true" @enderror
         >
             <option value="cuti" @selected($jenisTerpilih === 'cuti')>Cuti</option>
-            <option value="sakit" @selected($jenisTerpilih === 'sakit')>Sakit</option>
+            @if ($jenisTerpilih === 'sakit')
+                {{-- Data lama tetap bisa diedit tanpa memaksa pindah ke C05. --}}
+                <option value="sakit" selected>Sakit (data lama)</option>
+            @endif
             <option value="dl" @selected($jenisTerpilih === 'dl')>Dinas Luar</option>
         </select>
         @error('jenis')
@@ -84,7 +88,7 @@
                 </option>
             @endforeach
         </select>
-        <p class="mt-1 text-xs text-gray-500">Wajib diisi bila jenis pengajuan Cuti. Kosongkan untuk Sakit dan Dinas Luar.</p>
+        <p class="mt-1 text-xs text-gray-500">Wajib diisi bila jenis pengajuan Cuti. Pilih Cuti Sakit untuk pengajuan sakit.</p>
 
         @if ($adaPegawai && $ringkasTahunan !== null)
             <p class="mt-1 text-xs text-gray-500">
@@ -97,6 +101,36 @@
         @error('id_cuti')
             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
         @enderror
+
+        <div
+            id="blok-rawat-inap"
+            @class([
+                'mt-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2',
+                'hidden' => ! $tampilkanRawatInap,
+            ])
+        >
+            <label for="rawat_inap" class="flex items-start gap-2 text-sm text-gray-700">
+                <input
+                    type="checkbox"
+                    id="rawat_inap"
+                    name="rawat_inap"
+                    value="1"
+                    @checked(old('rawat_inap', $pengajuan?->rawat_inap))
+                    @if (! $tampilkanRawatInap) disabled @endif
+                    class="mt-0.5 h-4 w-4 rounded border-gray-300 accent-brand-600"
+                >
+                <span>
+                    <span class="font-medium text-gray-900">Dirawat inap/rumah sakit</span>
+                    <span class="block text-xs text-gray-600">
+                        Centang bila cuti sakit disertai rawat inap. Batas bebas potongan TUKIN
+                        untuk rawat inap lebih panjang daripada sakit biasa.
+                    </span>
+                </span>
+            </label>
+            @error('rawat_inap')
+                <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+            @enderror
+        </div>
     </div>
 
     <div id="blok-mode-dl" class="hidden">
@@ -220,7 +254,7 @@
             accept=".jpg,.jpeg,.png,.pdf"
             :invalid="$errors->has('lampiran')"
         />
-        <p class="mt-1 text-xs text-gray-500">Wajib untuk Sakit lebih dari 3 hari kerja dan Cuti Alasan Penting. Format JPG/JPEG/PNG/PDF, maksimal 2 MB.</p>
+        <p class="mt-1 text-xs text-gray-500">Wajib untuk Cuti Sakit lebih dari 3 hari kerja dan Cuti Alasan Penting. Format JPG/JPEG/PNG/PDF, maksimal 2 MB.</p>
         @error('lampiran')
             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
         @enderror

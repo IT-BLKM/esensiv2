@@ -30,6 +30,7 @@ class PengajuanFactory extends Factory
             'tanggal_mulai' => Carbon::instance($tanggalMulai)->toDateString(),
             'tanggal_berakhir' => Carbon::instance($tanggalMulai)->addDays(2)->toDateString(),
             'jenis' => 'cuti',
+            'rawat_inap' => false,
             'keterangan' => fake()->sentence(),
             'lampiran' => null,
             'status' => 'pending',

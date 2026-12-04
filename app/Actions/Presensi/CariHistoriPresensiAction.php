@@ -48,7 +48,7 @@ class CariHistoriPresensiAction
             : $sekarang->startOfDay();
 
         $presensi = Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->whereBetween('tgl_presensi', [$awalBulan->toDateString(), $akhirBulan->toDateString()])
             ->orderByDesc('tgl_presensi')
@@ -65,7 +65,7 @@ class CariHistoriPresensiAction
                     'labelTanggal' => $tanggal->locale('id')->translatedFormat('d M Y'),
                     'hari' => $tanggal->locale('id')->translatedFormat('l'),
                     'status' => $presensi->status,
-                    'statusLabel' => Presensi::LABEL_STATUS[$presensi->status] ?? ucfirst($presensi->status),
+                    'statusLabel' => $presensi->labelStatus(),
                     'shift' => $presensi->jamKerja?->nama,
                     'jamMasuk' => $this->formatJam($presensi->jam_masuk),
                     'jamKeluar' => $this->formatJam($presensi->jam_keluar),

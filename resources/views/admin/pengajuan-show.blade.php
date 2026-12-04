@@ -13,12 +13,7 @@
             default => 'warning',
         };
 
-        $labelJenis = match ($pengajuan->jenis) {
-            'cuti' => $pengajuan->cuti?->nama ?? 'Cuti',
-            'sakit' => 'Sakit',
-            'dl' => $pengajuan->mode_dl === 'setengah' ? 'Dinas Luar (Setengah)' : 'Dinas Luar (Penuh)',
-            default => ucfirst($pengajuan->jenis),
-        };
+        $labelJenis = $pengajuan->labelJenis();
 
         $mulai = \Illuminate\Support\Carbon::parse((string) $pengajuan->tanggal_mulai)->locale('id');
         $akhir = \Illuminate\Support\Carbon::parse((string) $pengajuan->tanggal_berakhir)->locale('id');

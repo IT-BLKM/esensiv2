@@ -67,10 +67,37 @@ class Presensi extends Model
 
     /**
      * Pengajuan yang melahirkan baris presensi ini (cuti/sakit/dl), bila ada.
+     *
+     * @return BelongsTo<Pengajuan, $this>
      */
     public function pengajuan(): BelongsTo
     {
         return $this->belongsTo(Pengajuan::class, 'id_pengajuan');
+    }
+
+    /**
+     * Baris cuti yang berasal dari pengajuan Cuti Sakit (C05). Data lama
+     * berstatus `sakit` sengaja tidak termasuk karena statusnya sudah khusus.
+     */
+    public function adalahCutiSakit(): bool
+    {
+        return $this->status === 'cuti'
+            && $this->pengajuan?->cuti?->kode === Cuti::KODE_SAKIT;
+    }
+
+    /**
+     * Label status yang membedakan Cuti Sakit dari cuti biasa. Relasi
+     * `pengajuan.cuti` sebaiknya sudah di-eager-load oleh pemanggil.
+     */
+    public function labelStatus(): string
+    {
+        $cuti = $this->pengajuan?->cuti;
+
+        if ($this->status === 'cuti' && $cuti?->kode === Cuti::KODE_SAKIT) {
+            return (string) $cuti->nama;
+        }
+
+        return self::LABEL_STATUS[$this->status] ?? ucfirst($this->status);
     }
 
     /**

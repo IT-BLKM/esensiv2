@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
  * - C03 Cuti Alasan Penting: berdiri sendiri, tidak mengurangi jenis lain.
  * - C04 Cuti Besar: hanya boleh bila belum pernah dalam 5 tahun kalender
  *   terakhir, atau alasan haji (justifikasi manual dari form/admin).
+ * - C05 Cuti Sakit: tanpa kuota tahunan, sehingga tidak mengurangi C01.
  *
  * Hasilnya dipakai form pengajuan (#36) dan panel approve (#39).
  */

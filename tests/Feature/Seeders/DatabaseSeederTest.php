@@ -46,11 +46,11 @@ test('seeds the full development dataset when all migrations are available', fun
     $this->assertDatabaseCount('hari_libur', 21);
     $this->assertDatabaseCount('tunjangan_tingkat', 7);
     $this->assertDatabaseCount('pegawai', 50);
-    $this->assertDatabaseCount('cuti', 4);
+    $this->assertDatabaseCount('cuti', 5);
     $this->assertDatabaseCount('user', 52);
     $this->assertDatabaseHas('jam_kerja', ['kode' => 'JWFH', 'wfh' => true]);
     $this->assertDatabaseCount('konfigurasi_jam_kerja', 254);
-    $this->assertDatabaseCount('saldo_cuti', 250);
+    $this->assertDatabaseCount('saldo_cuti', 300);
     // Jumlah baris mengikuti jendela riwayat seeder (awal bulan - 2 bulan s/d
     // kemarin), bukan angka tetap: pada tanggal 1 bulan berjalan isinya masih
     // dua bulan penuh sehingga angka tetap 3000 gagal di awal bulan.
@@ -76,6 +76,7 @@ test('seeds the full development dataset when all migrations are available', fun
     $this->assertDatabaseHas('cuti', ['kode' => 'C02', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C03', 'maks_hari' => 30, 'kuota' => 30, 'maks_bawa' => 0]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C04', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0]);
+    $this->assertDatabaseHas('cuti', ['kode' => 'C05', 'nama' => 'Cuti Sakit', 'maks_hari' => null, 'kuota' => null, 'maks_bawa' => 0]);
 
     // Akun pegawai utama dan akun tanpa data pegawai untuk uji peringatan.
     $this->assertDatabaseHas('user', ['email' => 'pegawai@esensi.test', 'role' => 'pegawai']);
@@ -188,7 +189,7 @@ test('seeder can be run twice without creating duplicate demo data', function ()
     $this->assertDatabaseCount('pegawai', 50);
     $this->assertDatabaseCount('user', 52);
     $this->assertDatabaseCount('konfigurasi_jam_kerja', 254);
-    $this->assertDatabaseCount('saldo_cuti', 250);
+    $this->assertDatabaseCount('saldo_cuti', 300);
 
     expect(DB::table('presensi')->count())->toBe($jumlahPresensi)
         ->and(DB::table('pengajuan')->count())->toBe($jumlahPengajuan)
@@ -210,7 +211,7 @@ test('production seeding only creates master data without demo accounts', functi
     (new DatabaseSeeder)->run();
 
     $this->assertDatabaseCount('departemen', 5);
-    $this->assertDatabaseCount('cuti', 4);
+    $this->assertDatabaseCount('cuti', 5);
     $this->assertDatabaseCount('hari_libur', 21);
     $this->assertDatabaseCount('tunjangan_tingkat', 7);
     $this->assertDatabaseCount('user', 0);

@@ -62,6 +62,7 @@ class StorePengajuanRequest extends FormRequest
             'tanggal_berakhir' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_mulai'],
             'keterangan' => ['required', 'string', 'max:255'],
             'alasan_haji' => ['nullable', 'boolean'],
+            'rawat_inap' => ['nullable', 'boolean'],
             'lampiran' => [
                 'nullable',
                 'file',
@@ -100,7 +101,8 @@ class StorePengajuanRequest extends FormRequest
             'keterangan.string' => 'Keterangan harus berupa teks.',
             'keterangan.max' => 'Keterangan maksimal 255 karakter.',
             'alasan_haji.boolean' => 'Penanda alasan haji tidak valid.',
-            'lampiran.required' => 'Lampiran wajib diunggah untuk sakit lebih dari 3 hari kerja dan cuti alasan penting.',
+            'rawat_inap.boolean' => 'Penanda rawat inap tidak valid.',
+            'lampiran.required' => 'Lampiran wajib diunggah untuk cuti sakit lebih dari 3 hari kerja dan cuti alasan penting.',
             'lampiran.file' => 'Lampiran harus berupa berkas.',
             'lampiran.mimes' => 'Lampiran harus berformat JPG, JPEG, PNG, atau PDF.',
             'lampiran.max' => 'Ukuran lampiran maksimal 2 MB.',
@@ -121,6 +123,15 @@ class StorePengajuanRequest extends FormRequest
     {
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if ($this->boolean('rawat_inap') && ! $this->memilihCutiSakit()) {
+                $validator->errors()->add(
+                    'rawat_inap',
+                    'Penanda rawat inap hanya berlaku untuk Cuti Sakit.'
+                );
+
                 return;
             }
 
@@ -220,9 +231,10 @@ class StorePengajuanRequest extends FormRequest
     }
 
     /**
-     * Lampiran sakit hanya wajib bila rentangnya lebih dari tiga hari kerja.
-     * Hari kerja dihitung dengan aturan yang sama seperti approval (#39),
-     * sehingga Sabtu/Minggu dan hari tanpa shift tidak menambah batas.
+     * Lampiran cuti sakit hanya wajib bila rentangnya lebih dari tiga hari
+     * kerja. Hari kerja dihitung dengan aturan yang sama seperti approval
+     * (#39), sehingga Sabtu/Minggu dan hari tanpa shift tidak menambah batas.
+     * Data lama `jenis=sakit` tetap mengikuti aturan yang sama.
      */
     private function lampiranDibutuhkan(): bool
     {
@@ -240,7 +252,32 @@ class StorePengajuanRequest extends FormRequest
             return false;
         }
 
-        return Cuti::query()->whereKey($idCuti)->value('kode') === Cuti::KODE_ALASAN_PENTING;
+        $kode = Cuti::query()->whereKey($idCuti)->value('kode');
+
+        if ($kode === Cuti::KODE_ALASAN_PENTING) {
+            return true;
+        }
+
+        return $kode === Cuti::KODE_SAKIT && $this->jumlahHariKerjaSakit() > 3;
+    }
+
+    /**
+     * Apakah pengajuan memilih Cuti Sakit (C05). Dipakai untuk memvalidasi
+     * penanda rawat inap agar tidak menempel pada jenis cuti lain.
+     */
+    private function memilihCutiSakit(): bool
+    {
+        if ($this->input('jenis') !== 'cuti') {
+            return false;
+        }
+
+        $idCuti = $this->input('id_cuti');
+
+        if (! is_numeric($idCuti)) {
+            return false;
+        }
+
+        return Cuti::query()->whereKey($idCuti)->value('kode') === Cuti::KODE_SAKIT;
     }
 
     private function jumlahHariKerjaSakit(): int
