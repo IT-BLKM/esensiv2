@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Cuti;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -42,8 +44,33 @@ class UpdatePengajuanRequest extends FormRequest
             'tanggal_berakhir' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_mulai'],
             'jenis' => ['required', Rule::in(['cuti', 'sakit', 'dl'])],
             'keterangan' => ['required', 'string', 'max:255'],
+            'rawat_inap' => ['nullable', 'boolean'],
             'lampiran' => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /**
+     * Penanda rawat inap hanya boleh menempel pada Cuti Sakit (C05).
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty() || ! $this->boolean('rawat_inap')) {
+                return;
+            }
+
+            $idCuti = $this->input('id_cuti');
+            $kode = is_numeric($idCuti)
+                ? Cuti::query()->whereKey($idCuti)->value('kode')
+                : null;
+
+            if ($kode !== Cuti::KODE_SAKIT) {
+                $validator->errors()->add(
+                    'rawat_inap',
+                    'Penanda rawat inap hanya berlaku untuk Cuti Sakit.'
+                );
+            }
+        });
     }
 
     /**
@@ -64,6 +91,7 @@ class UpdatePengajuanRequest extends FormRequest
             'tanggal_berakhir.after_or_equal' => 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
             'jenis.required' => 'Jenis pengajuan wajib diisi.',
             'keterangan.required' => 'Keterangan wajib diisi.',
+            'rawat_inap.boolean' => 'Penanda rawat inap tidak valid.',
         ];
     }
 }

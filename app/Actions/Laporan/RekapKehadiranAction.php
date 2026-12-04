@@ -98,7 +98,7 @@ class RekapKehadiranAction
         $kodeDiabaikan = $this->kodeJamKerjaDiabaikan();
 
         $presensiTahun = Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->whereBetween('tgl_presensi', [
                 $sekarang->startOfYear()->toDateString(),
@@ -151,7 +151,7 @@ class RekapKehadiranAction
         $sekarang = $this->sekarang();
 
         $presensi = Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->where('tgl_presensi', $sekarang->toDateString())
             ->first();
@@ -230,7 +230,7 @@ class RekapKehadiranAction
         $kodeDiabaikan = $this->kodeJamKerjaDiabaikan();
 
         $presensi = Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
             ->get()
             ->groupBy('id_pegawai');
@@ -295,7 +295,7 @@ class RekapKehadiranAction
     private function presensiPeriode(Pegawai $pegawai, CarbonImmutable $mulai, CarbonImmutable $selesai): Collection
     {
         return Presensi::query()
-            ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
+            ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
             ->orderBy('tgl_presensi')
@@ -381,7 +381,7 @@ class RekapKehadiranAction
                 'jamMasuk' => $this->formatJam($presensi->jam_masuk),
                 'jamKeluar' => $this->formatJam($presensi->jam_keluar),
                 'status' => $presensi->status,
-                'statusLabel' => Presensi::LABEL_STATUS[$presensi->status] ?? ucfirst($presensi->status),
+                'statusLabel' => $presensi->labelStatus(),
                 'menitTerlambat' => $menit,
                 'terlambat' => $menit > 0,
             ];
@@ -555,9 +555,7 @@ class RekapKehadiranAction
                 'wfh' => (bool) $shift->wfh,
             ],
             'status' => $presensi?->status,
-            'statusLabel' => $presensi === null
-                ? null
-                : (Presensi::LABEL_STATUS[$presensi->status] ?? ucfirst($presensi->status)),
+            'statusLabel' => $presensi?->labelStatus(),
             'jamMasuk' => $this->formatJam($presensi?->jam_masuk),
             'jamKeluar' => $this->formatJam($presensi?->jam_keluar),
             'presensiId' => $presensi?->id,

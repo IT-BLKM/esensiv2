@@ -118,12 +118,7 @@
                                 default => 'warning',
                             };
 
-                            $labelJenis = match ($item->jenis) {
-                                'cuti' => $item->cuti?->nama ?? 'Cuti',
-                                'sakit' => 'Sakit',
-                                'dl' => $item->mode_dl === 'setengah' ? 'Dinas Luar (Setengah)' : 'Dinas Luar (Penuh)',
-                                default => ucfirst($item->jenis),
-                            };
+                            $labelJenis = $item->labelJenis();
 
                             $mulai = \Illuminate\Support\Carbon::parse((string) $item->tanggal_mulai)->locale('id');
                             $akhir = \Illuminate\Support\Carbon::parse((string) $item->tanggal_berakhir)->locale('id');

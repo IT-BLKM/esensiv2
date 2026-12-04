@@ -57,7 +57,7 @@ class CariMonitoringKehadiranAction
                 'pegawai:id,nip,nama,id_dept',
                 'pegawai.departemen:id,kode,nama',
                 'jamKerja:id,kode,nama,jam_masuk,jam_pulang',
-                'pengajuan',
+                'pengajuan.cuti',
             ])
             ->where('tgl_presensi', $tanggal)
             ->when(
@@ -79,7 +79,7 @@ class CariMonitoringKehadiranAction
         foreach ($presensi as $item) {
             $koordinatMasuk = $this->koordinat($item->koordinat_masuk);
             $koordinatKeluar = $this->koordinat($item->koordinat_keluar);
-            $statusLabel = Presensi::LABEL_STATUS[$item->status] ?? ucfirst($item->status);
+            $statusLabel = $item->labelStatus();
             $jamMasuk = $this->formatJam($item->jam_masuk);
             $jamKeluar = $this->formatJam($item->jam_keluar);
             $nama = $item->pegawai?->nama ?? '—';

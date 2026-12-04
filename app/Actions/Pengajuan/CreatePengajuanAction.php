@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pengajuan;
 
+use App\Models\Cuti;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\User;
@@ -22,7 +23,7 @@ use Throwable;
 class CreatePengajuanAction
 {
     /**
-     * @param  array{id_pegawai?: int|string|null, id_cuti?: int|string|null, tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, alasan_haji?: bool|string|null, lampiran?: UploadedFile|null}  $data
+     * @param  array{id_pegawai?: int|string|null, id_cuti?: int|string|null, tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, alasan_haji?: bool|string|null, rawat_inap?: bool|string|null, lampiran?: UploadedFile|null}  $data
      */
     public function __invoke(User $user, array $data, ?Pegawai $pegawai = null): Pengajuan
     {
@@ -42,6 +43,9 @@ class CreatePengajuanAction
         // Penanda haji hanya dipakai untuk validasi kelayakan C04, bukan kolom DB.
         // id_pegawai hanya penentu subjek dari form admin, bukan kolom pengajuan.
         unset($data['alasan_haji'], $data['id_pegawai']);
+
+        // Rawat inap hanya bermakna untuk Cuti Sakit (C05).
+        $data['rawat_inap'] = $this->rawatInap($data);
 
         $lampiran = $data['lampiran'] ?? null;
         unset($data['lampiran']);
@@ -69,5 +73,19 @@ class CreatePengajuanAction
 
             throw $exception;
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function rawatInap(array $data): bool
+    {
+        if (($data['jenis'] ?? null) !== 'cuti'
+            || ! is_numeric($data['id_cuti'] ?? null)
+            || ! (bool) ($data['rawat_inap'] ?? false)) {
+            return false;
+        }
+
+        return Cuti::query()->whereKey($data['id_cuti'])->value('kode') === Cuti::KODE_SAKIT;
     }
 }
