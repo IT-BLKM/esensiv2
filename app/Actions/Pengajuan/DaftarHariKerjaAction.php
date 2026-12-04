@@ -2,7 +2,9 @@
 
 namespace App\Actions\Pengajuan;
 
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\HariLibur;
+use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use Carbon\CarbonImmutable;
@@ -19,6 +21,10 @@ class DaftarHariKerjaAction
     /** @var array<int, string> */
     private const HARI_DEFAULT = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
 
+    public function __construct(
+        private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
+    ) {}
+
     /**
      * @return list<array{tanggal: string, id_jam_kerja: int|null}>
      */
@@ -29,6 +35,7 @@ class DaftarHariKerjaAction
         }
 
         $konfigurasi = KonfigurasiJamKerja::query()
+            ->with('jamKerja')
             ->where('id_pegawai', $pegawai->id)
             ->get(['hari', 'id_jam_kerja'])
             ->keyBy('hari');
@@ -58,9 +65,11 @@ class DaftarHariKerjaAction
             $shift = $konfigurasi->get($namaHari);
 
             if ($shift !== null) {
+                $efektif = $this->tentukanShiftEfektif->untukBase($pegawai, $tanggal, $shift->jamKerja);
+
                 $hasil[] = [
                     'tanggal' => $tanggal->toDateString(),
-                    'id_jam_kerja' => (int) $shift->id_jam_kerja,
+                    'id_jam_kerja' => $efektif instanceof JamKerja ? $efektif->id : (int) $shift->id_jam_kerja,
                 ];
             }
         }

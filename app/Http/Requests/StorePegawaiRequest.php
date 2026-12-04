@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorePegawaiRequest extends FormRequest
 {
@@ -25,6 +26,7 @@ class StorePegawaiRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', 'unique:user,email'],
             'nama' => ['required', 'string', 'max:255'],
             'jabatan' => ['required', 'string', 'max:255'],
+            'kelompok' => ['nullable', 'string', Rule::in(['A', 'B'])],
             'id_dept' => ['required', 'integer', 'exists:departemen,id'],
             'no_hp' => ['required', 'string', 'max:15', 'regex:/^0\d{8,14}$/'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
@@ -53,6 +55,7 @@ class StorePegawaiRequest extends FormRequest
             'jabatan.required' => 'Jabatan wajib diisi.',
             'jabatan.string' => 'Jabatan harus berupa teks.',
             'jabatan.max' => 'Jabatan maksimal 255 karakter.',
+            'kelompok.in' => 'Kelompok WFH harus A atau B.',
             'id_dept.required' => 'Departemen wajib dipilih.',
             'id_dept.integer' => 'Departemen tidak valid.',
             'id_dept.exists' => 'Departemen tidak ditemukan.',

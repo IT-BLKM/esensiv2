@@ -42,12 +42,13 @@ test('seeds the full development dataset when all migrations are available', fun
     }
 
     $this->assertDatabaseCount('departemen', 5);
-    $this->assertDatabaseCount('jam_kerja', 3);
+    $this->assertDatabaseCount('jam_kerja', 4);
     $this->assertDatabaseCount('hari_libur', 21);
     $this->assertDatabaseCount('tunjangan_tingkat', 7);
     $this->assertDatabaseCount('pegawai', 50);
     $this->assertDatabaseCount('cuti', 4);
     $this->assertDatabaseCount('user', 52);
+    $this->assertDatabaseHas('jam_kerja', ['kode' => 'JWFH', 'wfh' => true]);
     $this->assertDatabaseCount('konfigurasi_jam_kerja', 254);
     $this->assertDatabaseCount('saldo_cuti', 250);
     // Jumlah baris mengikuti jendela riwayat seeder (awal bulan - 2 bulan s/d
@@ -181,7 +182,7 @@ test('seeder can be run twice without creating duplicate demo data', function ()
     $this->seed();
 
     $this->assertDatabaseCount('departemen', 5);
-    $this->assertDatabaseCount('jam_kerja', 3);
+    $this->assertDatabaseCount('jam_kerja', 4);
     $this->assertDatabaseCount('hari_libur', 21);
     $this->assertDatabaseCount('tunjangan_tingkat', 7);
     $this->assertDatabaseCount('pegawai', 50);

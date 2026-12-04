@@ -112,6 +112,30 @@
                     </div>
                 </div>
 
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="kelompok" class="block text-sm font-medium text-gray-700">Kelompok WFH</label>
+                        <select
+                            id="kelompok"
+                            name="kelompok"
+                            @class([
+                                'mt-1 block w-full rounded-md border px-3 py-2 text-sm text-gray-900 shadow-xs focus:ring-2 focus:outline-none',
+                                'border-red-500 focus:border-red-600 focus:ring-red-500/30' => $errors->has('kelompok'),
+                                'border-gray-300 focus:border-brand-600 focus:ring-brand-600/30' => ! $errors->has('kelompok'),
+                            ])
+                            @if ($errors->has('kelompok')) aria-invalid="true" @endif
+                        >
+                            <option value="">Tidak ikut rolling</option>
+                            <option value="A" @selected(old('kelompok') === 'A')>Kelompok A</option>
+                            <option value="B" @selected(old('kelompok') === 'B')>Kelompok B</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-600">Dipakai untuk rolling WFH mingguan. Kosongkan bila pegawai tidak ikut.</p>
+                        @error('kelompok')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
                 <div>
                     <label for="foto" class="block text-sm font-medium text-gray-700">Foto profil</label>
                     <x-input

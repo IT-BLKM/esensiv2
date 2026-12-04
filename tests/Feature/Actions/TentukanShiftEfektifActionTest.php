@@ -1,0 +1,151 @@
+<?php
+
+use App\Actions\Pengajuan\DaftarHariKerjaAction;
+use App\Actions\Wfh\TentukanShiftEfektifAction;
+use App\Models\JamKerja;
+use App\Models\KonfigurasiJamKerja;
+use App\Models\Pegawai;
+use App\Models\Pengaturan;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+
+uses(LazilyRefreshDatabase::class);
+
+beforeEach(function () {
+    config([
+        'presensi.zona_waktu' => 'Asia/Jakarta',
+        'presensi.kode_jam_kerja_diabaikan' => ['JK03'],
+    ]);
+});
+
+/**
+ * @return array{JK01: JamKerja, JK02: JamKerja, JWFH: JamKerja, JK03: JamKerja}
+ */
+function shiftRollingUntukUji(): array
+{
+    return [
+        'JK01' => JamKerja::factory()->create(['kode' => 'JK01', 'nama' => 'Senin-Kamis', 'jam_pulang' => '16:00:00']),
+        'JK02' => JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor', 'jam_pulang' => '16:30:00']),
+        'JWFH' => JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'jam_pulang' => '16:30:00', 'wfh' => true]),
+        'JK03' => JamKerja::factory()->create(['kode' => 'JK03', 'nama' => 'Akhir pekan']),
+    ];
+}
+
+function jadwalkanHariKerja(Pegawai $pegawai, JamKerja $shift, array $hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']): void
+{
+    foreach ($hari as $namaHari) {
+        KonfigurasiJamKerja::factory()->create([
+            'id_pegawai' => $pegawai->id,
+            'id_jam_kerja' => $shift->id,
+            'hari' => $namaHari,
+        ]);
+    }
+}
+
+function aktifkanRollingWfhUji(string $mingguAcuan = '2026-12-07', string $kelompokAcuan = 'A'): void
+{
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', $mingguAcuan);
+    Pengaturan::simpan('wfh_kelompok_acuan', $kelompokAcuan);
+}
+
+it('keeps the scheduled shift when rolling is not active', function () {
+    $shift = shiftRollingUntukUji();
+    $pegawai = Pegawai::factory()->create(['kelompok' => 'A']);
+    jadwalkanHariKerja($pegawai, $shift['JK01']);
+
+    $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta'));
+
+    expect($hasil?->kode)->toBe('JK01');
+});
+
+it('puts the reference group on JWFH during the reference week', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
+    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $rabu = CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta');
+
+    expect($resolver($kelompokA, $rabu)?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokB, $rabu)?->kode)->toBe('JK02');
+});
+
+it('swaps the WFH group on the following week', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
+    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $seninBerikutnya = CarbonImmutable::parse('2026-12-14', 'Asia/Jakarta');
+
+    expect($resolver($kelompokA, $seninBerikutnya)?->kode)->toBe('JK02')
+        ->and($resolver($kelompokB, $seninBerikutnya)?->kode)->toBe('JWFH');
+});
+
+it('returns to the reference group two weeks later and keeps parity before the reference', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'B');
+
+    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
+    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+
+    expect($resolver($kelompokB, CarbonImmutable::parse('2026-12-21', 'Asia/Jakarta'))?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokA, CarbonImmutable::parse('2026-12-21', 'Asia/Jakarta'))?->kode)->toBe('JK02')
+        ->and($resolver($kelompokA, CarbonImmutable::parse('2026-11-30', 'Asia/Jakarta'))?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokB, CarbonImmutable::parse('2026-11-30', 'Asia/Jakarta'))?->kode)->toBe('JK02');
+});
+
+it('keeps the scheduled shift for a pegawai without a group', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji();
+
+    $pegawai = Pegawai::factory()->create(['kelompok' => null]);
+    jadwalkanHariKerja($pegawai, $shift['JK01']);
+
+    $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta'));
+
+    expect($hasil?->kode)->toBe('JK01');
+});
+
+it('does not override a shift that is excluded from rolling', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $pegawai = Pegawai::factory()->create(['kelompok' => 'A']);
+    jadwalkanHariKerja($pegawai, $shift['JK03'], ['Sabtu']);
+
+    $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-12', 'Asia/Jakarta'));
+
+    expect($hasil?->kode)->toBe('JK03');
+});
+
+it('uses the effective shift when listing working days for approval', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
+    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $mulai = CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta');
+    $selesai = CarbonImmutable::parse('2026-12-11', 'Asia/Jakarta');
+    $daftarA = app(DaftarHariKerjaAction::class)($kelompokA, $mulai, $selesai);
+    $daftarB = app(DaftarHariKerjaAction::class)($kelompokB, $mulai, $selesai);
+
+    expect(array_column($daftarA, 'id_jam_kerja'))->each->toBe($shift['JWFH']->id)
+        ->and(array_column($daftarB, 'id_jam_kerja'))->each->toBe($shift['JK02']->id);
+});

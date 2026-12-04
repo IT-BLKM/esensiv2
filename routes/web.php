@@ -189,6 +189,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/konfigurasi', [KonfigurasiJamKerjaController::class, 'index'])->name('konfigurasi.index');
         Route::put('/konfigurasi/lokasi', [KonfigurasiJamKerjaController::class, 'updateLokasi'])
             ->name('konfigurasi.lokasi.update');
+        Route::put('/konfigurasi/wfh', [KonfigurasiJamKerjaController::class, 'updateWfh'])
+            ->name('konfigurasi.wfh.update');
         Route::get('/konfigurasi/{pegawai}/edit', [KonfigurasiJamKerjaController::class, 'edit'])
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])

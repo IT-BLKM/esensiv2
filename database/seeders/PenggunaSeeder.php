@@ -99,19 +99,20 @@ class PenggunaSeeder extends Seeder
         $idDepartemen = DB::table('departemen')->pluck('id', 'kode');
 
         DB::table('pegawai')->upsert(
-            array_map(fn (array $data): array => [
+            array_map(fn (array $data, int $index): array => [
                 'user_id' => (int) $idUser[$data['email']],
                 'id_dept' => (int) $idDepartemen[$data['dept']],
                 'nip' => $data['nip'],
                 'nama' => $data['nama'],
                 'jabatan' => $data['jabatan'],
+                'kelompok' => $index % 2 === 0 ? 'A' : 'B',
                 'foto' => null,
                 'no_hp' => $data['no_hp'],
                 'created_at' => $sekarang,
                 'updated_at' => $sekarang,
-            ], $daftar),
+            ], $daftar, array_keys($daftar)),
             ['nip'],
-            ['user_id', 'id_dept', 'nama', 'jabatan', 'foto', 'no_hp', 'updated_at'],
+            ['user_id', 'id_dept', 'nama', 'jabatan', 'kelompok', 'foto', 'no_hp', 'updated_at'],
         );
     }
 }

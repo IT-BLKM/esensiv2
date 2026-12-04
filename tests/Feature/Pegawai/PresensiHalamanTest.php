@@ -5,6 +5,7 @@ use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
+use App\Models\Pengaturan;
 use App\Models\Presensi;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -75,6 +76,24 @@ function tombolAbsenNonaktif(string $html): bool
 
     return $tombol instanceof DOMElement && $tombol->hasAttribute('disabled');
 }
+
+it('shows the rolling WFH shift for the scheduled group', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $pegawai->update(['kelompok' => 'A']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'wfh' => true]);
+    jadwalkanHalamanPresensi($pegawai, $kantor);
+
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
+    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('JWFH')
+        ->assertSee('data-wfh="1"', false)
+        ->assertSee('WFH');
+});
 
 it('renders the camera, map, and masuk state for an eligible pegawai', function () {
     [$user, $pegawai] = akunHalamanPresensi();

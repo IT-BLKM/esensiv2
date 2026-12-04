@@ -152,6 +152,43 @@ it('accepts a location outside the radius for a WFH shift', function () {
         ->and(Storage::disk('local')->allFiles())->not->toBe([]);
 });
 
+it('uses the rolling WFH shift and skips the radius for the scheduled group', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pegawai->update(['kelompok' => 'A']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    $wfh = JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'wfh' => true]);
+    jadwalkanStorePresensi($pegawai, $kantor);
+
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
+    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertCreated()
+        ->assertJsonPath('status', 'success');
+
+    expect(Presensi::query()->sole()->id_jam_kerja)->toBe($wfh->id);
+});
+
+it('keeps the radius check for the group that is not WFH', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pegawai->update(['kelompok' => 'B']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    jadwalkanStorePresensi($pegawai, $kantor);
+
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
+    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertStatus(422)
+        ->assertJsonPath('type', 'radius');
+
+    expect(Presensi::query()->count())->toBe(0);
+});
+
 it('uses the radius saved by the admin instead of the config fallback', function () {
     Pengaturan::simpan('lokasi_latitude', '-2.91380858459444');
     Pengaturan::simpan('lokasi_longitude', '104.69505610526285');

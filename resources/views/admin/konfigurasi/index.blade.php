@@ -11,7 +11,7 @@
         <div>
             <h1 class="text-xl font-semibold text-gray-900">Konfigurasi</h1>
             <p class="mt-1 text-sm text-gray-600">
-                Jam kerja per pegawai, titik lokasi kantor, dan radius absen.
+                Jam kerja per pegawai, rolling WFH, titik lokasi kantor, dan radius absen.
             </p>
         </div>
 
@@ -106,6 +106,84 @@
 
                         <x-button type="submit" size="sm">Simpan lokasi</x-button>
                     </div>
+                </div>
+            </form>
+        </x-card>
+
+        <x-card
+            title="Rolling WFH kelompok A/B"
+            subtitle="Kelompok yang sedang WFH memakai shift JWFH; kelompok lainnya memakai JK02. Hari tanpa shift tetap mengikuti jadwal per pegawai."
+        >
+            <form method="POST" action="{{ route('admin.konfigurasi.wfh.update') }}" class="flex flex-col gap-4">
+                @csrf
+                @method('PUT')
+
+                <input type="hidden" name="wfh_aktif" value="0">
+                <label for="wfh_aktif" class="flex items-start gap-2 text-sm text-gray-700">
+                    <input
+                        id="wfh_aktif"
+                        name="wfh_aktif"
+                        type="checkbox"
+                        value="1"
+                        @checked(old('wfh_aktif', $wfh['aktif']))
+                        class="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                    >
+                    <span>
+                        Aktifkan rolling WFH mingguan
+                        <span class="mt-0.5 block text-xs text-gray-500">Pegawai tanpa kelompok tetap memakai jadwal seperti biasa.</span>
+                    </span>
+                </label>
+                @error('wfh_aktif')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="wfh_minggu_acuan" class="block text-sm font-medium text-gray-700">Minggu acuan (tanggal Senin)</label>
+                        <input
+                            id="wfh_minggu_acuan"
+                            name="wfh_minggu_acuan"
+                            type="date"
+                            required
+                            value="{{ old('wfh_minggu_acuan', $wfh['minggu_acuan']) }}"
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                        <p class="mt-1 text-xs text-gray-500">Tanggal lain akan dinormalkan ke Senin pada minggu yang sama.</p>
+                        @error('wfh_minggu_acuan')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="wfh_kelompok_acuan" class="block text-sm font-medium text-gray-700">Kelompok WFH pada minggu acuan</label>
+                        <select
+                            id="wfh_kelompok_acuan"
+                            name="wfh_kelompok_acuan"
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                            @foreach (['A', 'B'] as $kelompok)
+                                <option value="{{ $kelompok }}" @selected(old('wfh_kelompok_acuan', $wfh['kelompok_acuan']) === $kelompok)>
+                                    Kelompok {{ $kelompok }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">Minggu berikutnya bergiliran otomatis.</p>
+                        @error('wfh_kelompok_acuan')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
+                <div class="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                    @if ($wfh['aktif'] && $wfh['kelompok_minggu_ini'] !== null)
+                        Minggu ini <span class="font-semibold">kelompok {{ $wfh['kelompok_minggu_ini'] }}</span> memakai shift JWFH, kelompok lainnya memakai JK02.
+                    @else
+                        Rolling WFH belum aktif. Semua pegawai memakai jadwal jam kerja masing-masing.
+                    @endif
+                </div>
+
+                <div>
+                    <x-button type="submit" size="sm">Simpan pengaturan WFH</x-button>
                 </div>
             </form>
         </x-card>
