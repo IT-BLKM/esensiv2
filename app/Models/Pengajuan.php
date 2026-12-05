@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Pengajuan extends Model
 {
@@ -31,6 +32,7 @@ class Pengajuan extends Model
     protected $fillable = [
         'id_pegawai',
         'id_cuti',
+        'id_pengajuan_induk',
         'tanggal_mulai',
         'tanggal_berakhir',
         'jenis',
@@ -54,6 +56,9 @@ class Pengajuan extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Pegawai, $this>
+     */
     public function pegawai(): BelongsTo
     {
         return $this->belongsTo(Pegawai::class, 'id_pegawai');
@@ -91,6 +96,35 @@ class Pengajuan extends Model
     public function penyetuju(): BelongsTo
     {
         return $this->belongsTo(User::class, 'disetujui_oleh');
+    }
+
+    /**
+     * Pengajuan C03 yang memicu pemotongan ini (null untuk pengajuan biasa).
+     *
+     * @return BelongsTo<Pengajuan, $this>
+     */
+    public function induk(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'id_pengajuan_induk');
+    }
+
+    /**
+     * Pengajuan C01 internal hasil pemotongan C03 > 5 hari (issue #174).
+     *
+     * @return HasMany<Pengajuan, $this>
+     */
+    public function anak(): HasMany
+    {
+        return $this->hasMany(self::class, 'id_pengajuan_induk');
+    }
+
+    /**
+     * Pengajuan C01 buatan otomatis dari pemotongan C03, bukan pengajuan
+     * yang diajukan pegawai.
+     */
+    public function adalahPotonganC03(): bool
+    {
+        return $this->id_pengajuan_induk !== null;
     }
 
     /**

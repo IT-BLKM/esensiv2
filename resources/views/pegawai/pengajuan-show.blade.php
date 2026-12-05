@@ -36,6 +36,17 @@
 
         <x-card title="Informasi pengajuan">
             <div class="flex flex-col gap-3">
+                @if ($pengajuan->adalahPotonganC03() && $pengajuan->induk !== null)
+                    <x-alert variant="info" title="Pemotongan Cuti Tahunan">
+                        Pengajuan ini dibuat otomatis saat pengajuan C03
+                        <a
+                            href="{{ route('pengajuan.show', $pengajuan->induk) }}"
+                            class="font-medium underline underline-offset-4"
+                        >#{{ $pengajuan->induk->id }}</a>
+                        disetujui: hari pertama memakai Cuti Alasan Penting, sisanya memotong Cuti Tahunan.
+                    </x-alert>
+                @endif
+
                 <div class="flex flex-wrap items-center gap-2">
                     <x-badge :variant="$variantStatus">{{ $labelStatus }}</x-badge>
                     <span class="text-sm text-gray-600">{{ $labelJenis }}</span>

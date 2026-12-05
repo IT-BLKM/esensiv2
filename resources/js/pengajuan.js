@@ -14,6 +14,7 @@ const blokModeDl = document.getElementById('blok-mode-dl');
 const modeDl = document.getElementById('mode_dl');
 const blokAlasanHaji = document.getElementById('blok-alasan-haji');
 const alasanHaji = document.getElementById('alasan_haji');
+const blokAlasanPenting = document.getElementById('blok-alasan-penting');
 const blokRawatInap = document.getElementById('blok-rawat-inap');
 const rawatInap = document.getElementById('rawat_inap');
 
@@ -56,6 +57,11 @@ if (jenis) {
                 alasanHaji.checked = false;
             }
         }
+
+        // Peringatan pemotongan Cuti Tahunan untuk C03 (#174).
+        const alasanPenting = pilihCuti && idCuti?.selectedOptions?.[0]?.dataset.kode === 'C03';
+
+        blokAlasanPenting?.classList.toggle('hidden', !alasanPenting);
 
         const cutiSakit = pilihCuti && idCuti?.selectedOptions?.[0]?.dataset.kode === 'C05';
 

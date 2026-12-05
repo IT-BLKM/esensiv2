@@ -66,7 +66,7 @@ class MasterDataSeeder extends Seeder
         foreach ([
             ['kode' => 'C01', 'nama' => 'Cuti Tahunan', 'maks_hari' => 12, 'kuota' => 12, 'maks_bawa' => 6],
             ['kode' => 'C02', 'nama' => 'Cuti Bersalin', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0],
-            ['kode' => 'C03', 'nama' => 'Cuti Alasan Penting', 'maks_hari' => 30, 'kuota' => 30, 'maks_bawa' => 0],
+            ['kode' => 'C03', 'nama' => 'Cuti Alasan Penting', 'maks_hari' => 5, 'kuota' => null, 'maks_bawa' => 0],
             ['kode' => 'C04', 'nama' => 'Cuti Besar', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0],
             ['kode' => 'C05', 'nama' => 'Cuti Sakit', 'maks_hari' => null, 'kuota' => null, 'maks_bawa' => 0],
             ['kode' => 'C06', 'nama' => 'Izin', 'maks_hari' => 2, 'kuota' => 2, 'maks_bawa' => 0],

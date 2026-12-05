@@ -71,10 +71,11 @@ test('seeds the full development dataset when all migrations are available', fun
         ->and(DB::table('pengajuan')->count())->toBeGreaterThanOrEqual(500)
         ->and(DB::table('penggantian_keterlambatan')->count())->toBeGreaterThanOrEqual(100);
 
-    // Keputusan #7: 12/90/30/90, maks_bawa 6 hanya untuk C01.
+    // Keputusan #7: 12/90/90, maks_bawa 6 hanya untuk C01. C03 berbatas
+    // 5 hari per pengajuan tanpa kuota tahunan (#174).
     $this->assertDatabaseHas('cuti', ['kode' => 'C01', 'maks_hari' => 12, 'kuota' => 12, 'maks_bawa' => 6]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C02', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0]);
-    $this->assertDatabaseHas('cuti', ['kode' => 'C03', 'maks_hari' => 30, 'kuota' => 30, 'maks_bawa' => 0]);
+    $this->assertDatabaseHas('cuti', ['kode' => 'C03', 'maks_hari' => 5, 'kuota' => null, 'maks_bawa' => 0]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C04', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C05', 'nama' => 'Cuti Sakit', 'maks_hari' => null, 'kuota' => null, 'maks_bawa' => 0]);
     $this->assertDatabaseHas('cuti', ['kode' => 'C06', 'nama' => 'Izin', 'maks_hari' => 2, 'kuota' => 2, 'maks_bawa' => 0]);

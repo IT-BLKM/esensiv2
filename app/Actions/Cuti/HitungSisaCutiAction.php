@@ -15,6 +15,9 @@ use Carbon\CarbonImmutable;
  * - C02 Cuti Bersalin: memakai kuota sendiri; bila diambil, kuota C01 tahun
  *   itu hangus.
  * - C03 Cuti Alasan Penting: berdiri sendiri, tidak mengurangi jenis lain.
+ *   Batasnya berlaku per pengajuan (#174): satu pengajuan memakai paling
+ *   banyak `maks_hari` hari C03 dan kelebihannya memotong C01, sehingga
+ *   `totalTersedia` selalu `maks_hari` berapa pun pemakaian tahun berjalan.
  * - C04 Cuti Besar: hanya boleh bila belum pernah dalam 5 tahun kalender
  *   terakhir, atau alasan haji (justifikasi manual dari form/admin).
  * - C05 Cuti Sakit: tanpa kuota tahunan, sehingga tidak mengurangi C01.
@@ -64,6 +67,26 @@ class HitungSisaCutiAction
         $terpakai = ($this->hitungPemakaian)($pegawai, $cuti, $tahun);
         $kuota = $cuti->kuota === null ? null : max(0, (int) $cuti->kuota);
         $maksHari = $cuti->maks_hari === null ? null : max(0, (int) $cuti->maks_hari);
+
+        if ($cuti->kode === Cuti::KODE_ALASAN_PENTING) {
+            return [
+                'kode' => $cuti->kode,
+                'nama' => $cuti->nama,
+                'tahun' => $tahun,
+                'kuota' => null,
+                'maksHari' => $maksHari,
+                'terpakai' => $terpakai,
+                'sisaKuota' => null,
+                'tabungan' => [],
+                // Batas per pengajuan, bukan sisa tahunan (#174).
+                'totalTersedia' => $maksHari,
+                'maksBawaTahunDepan' => 0,
+                'kuotaHangus' => false,
+                'memenuhiSyarat' => true,
+                'alasanTidakMemenuhi' => null,
+            ];
+        }
+
         $sisaKuota = $kuota === null ? null : max(0, $kuota - $terpakai);
         $memenuhiSyarat = true;
         $alasanTidakMemenuhi = null;

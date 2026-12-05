@@ -16,8 +16,11 @@ use Illuminate\Validation\ValidationException;
  *
  * Satu transaksi: kunci baris, hapus semua presensi yang lahir dari
  * pengajuan ini (`id_pengajuan`), lalu kembalikan status dan jejak approval
- * ke kondisi sebelum approve. `saldo_cuti` tidak disentuh karena konsumsi
- * diturunkan dari baris presensi + saldo.
+ * ke kondisi sebelum approve. Pengajuan C01 hasil pemotongan C03 (#174) ikut
+ * dihapus beserta presensinya supaya pemakaian Cuti Tahunan kembali utuh;
+ * pengajuan potongan itu sendiri tidak boleh dibatalkan sendirian.
+ * `saldo_cuti` tidak disentuh karena konsumsi diturunkan dari baris presensi
+ * + saldo.
  */
 class CancelApprovalPengajuanAction
 {
@@ -33,6 +36,13 @@ class CancelApprovalPengajuanAction
                 ->whereKey($pengajuan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($terkunci->id_pengajuan_induk !== null) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => 'Pengajuan ini bagian dari pemotongan Cuti Tahunan pada pengajuan C03. '
+                        .'Batalkan persetujuan pengajuan C03 induknya terlebih dahulu.',
+                ]);
+            }
 
             if ($terkunci->status !== 'approved') {
                 throw ValidationException::withMessages([
@@ -52,6 +62,15 @@ class CancelApprovalPengajuanAction
             $jumlahPresensi = Presensi::query()
                 ->where('id_pengajuan', $terkunci->id)
                 ->delete();
+
+            // Pengajuan C01 hasil pemotongan C03 ikut dibatalkan (#174).
+            foreach ($terkunci->anak as $pengajuanAnak) {
+                $jumlahPresensi += Presensi::query()
+                    ->where('id_pengajuan', $pengajuanAnak->id)
+                    ->delete();
+
+                $pengajuanAnak->delete();
+            }
 
             $terkunci->update([
                 'status' => 'pending',
