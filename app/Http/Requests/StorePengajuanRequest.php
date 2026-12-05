@@ -213,6 +213,13 @@ class StorePengajuanRequest extends FormRequest
                 return;
             }
 
+            // C03 berbatas per pengajuan dan kelebihannya memotong C01 (#174).
+            if ($cuti->kode === Cuti::KODE_ALASAN_PENTING) {
+                $this->validasiAlasanPenting($validator, $pegawai, $cuti, $mulai, $selesai);
+
+                return;
+            }
+
             $tersedia = $hasil['totalTersedia'];
 
             if ($tersedia === null) {
@@ -228,6 +235,46 @@ class StorePengajuanRequest extends FormRequest
                 );
             }
         });
+    }
+
+    /**
+     * Cuti Alasan Penting (C03) maksimal 5 hari kerja per pengajuan (#174).
+     * Hari kerja ke-6 dst memotong Cuti Tahunan (C01); bila sisa C01 tidak
+     * mencukupi, pengajuan ditolak dengan menyebut jumlah hari yang tersedia.
+     */
+    private function validasiAlasanPenting(
+        Validator $validator,
+        Pegawai $pegawai,
+        Cuti $cuti,
+        CarbonImmutable $mulai,
+        CarbonImmutable $selesai,
+    ): void {
+        $batas = $cuti->maks_hari === null ? null : max(0, (int) $cuti->maks_hari);
+
+        if ($batas === null) {
+            return;
+        }
+
+        $hariDibutuhkan = ($this->hitungHariKerja)($pegawai, $mulai, $selesai);
+        $kelebihan = max(0, $hariDibutuhkan - $batas);
+
+        if ($kelebihan === 0) {
+            return;
+        }
+
+        $cutiTahunan = Cuti::query()->where('kode', Cuti::KODE_TAHUNAN)->first();
+        $sisaTahunan = $cutiTahunan === null
+            ? 0
+            : (int) (($this->hitungSisaCuti)($pegawai, $cutiTahunan, $mulai->year)['totalTersedia'] ?? 0);
+
+        if ($kelebihan > $sisaTahunan) {
+            $validator->errors()->add(
+                'tanggal_berakhir',
+                "Cuti Alasan Penting maksimal {$batas} hari kerja per pengajuan. "
+                ."Kelebihan {$kelebihan} hari memotong Cuti Tahunan, tetapi sisa Cuti Tahunan "
+                ."hanya {$sisaTahunan} hari."
+            );
+        }
     }
 
     /**

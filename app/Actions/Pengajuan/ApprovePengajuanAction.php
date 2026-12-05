@@ -2,6 +2,8 @@
 
 namespace App\Actions\Pengajuan;
 
+use App\Actions\Cuti\HitungSisaCutiAction;
+use App\Models\Cuti;
 use App\Models\Pengajuan;
 use App\Models\Presensi;
 use App\Models\TukinPeriode;
@@ -21,6 +23,12 @@ use Illuminate\Validation\ValidationException;
  *    hari tanpa shift);
  * 4. update status + approver + waktu + catatan.
  *
+ * Pengajuan Cuti Alasan Penting (C03) yang melebihi batas harinya dipecah
+ * saat approve (#174): 5 hari kerja pertama tetap menempel pada pengajuan
+ * C03, hari ke-6 dst menjadi pengajuan C01 internal berstatus approved
+ * sehingga pemakaian dan rollover Cuti Tahunan ikut terhitung. Sisa C01
+ * dicek ulang di sini karena bisa saja berubah sejak pengajuan dikirim.
+ *
  * `saldo_cuti` sengaja tidak diubah: konsumsi diturunkan dari baris presensi
  * + saldo (docs/database-design.md aturan #4).
  */
@@ -28,10 +36,11 @@ class ApprovePengajuanAction
 {
     public function __construct(
         private readonly DaftarHariKerjaAction $daftarHariKerja,
+        private readonly HitungSisaCutiAction $hitungSisaCuti,
     ) {}
 
     /**
-     * @return array{pengajuan: Pengajuan, jumlahPresensi: int}
+     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, pengajuanPotongan: Pengajuan|null}
      */
     public function __invoke(User $admin, Pengajuan $pengajuan, ?string $catatan = null): array
     {
@@ -107,6 +116,9 @@ class ApprovePengajuanAction
                     ? []
                     : ($this->daftarHariKerja)($terkunci->pegawai, $mulai, $selesai);
 
+                $potongan = $this->pecahC03($terkunci, $hariKerja, $mulai->year);
+                $hariC03 = $potongan === null ? $hariKerja : $potongan['c03'];
+
                 $catatan = $catatan === null ? null : trim($catatan);
 
                 $terkunci->update([
@@ -116,25 +128,31 @@ class ApprovePengajuanAction
                     'catatan' => $catatan === '' ? null : $catatan,
                 ]);
 
-                foreach ($hariKerja as $hari) {
-                    Presensi::query()->create([
-                        'id_pegawai' => $terkunci->id_pegawai,
-                        'id_jam_kerja' => $hari['id_jam_kerja'],
-                        'id_pengajuan' => $terkunci->id,
-                        'tgl_presensi' => $hari['tanggal'],
-                        'jam_masuk' => null,
-                        'jam_keluar' => null,
-                        'foto_masuk' => null,
-                        'foto_keluar' => null,
-                        'koordinat_masuk' => null,
-                        'koordinat_keluar' => null,
-                        'status' => $terkunci->jenis,
-                    ]);
+                foreach ($hariC03 as $hari) {
+                    $this->buatPresensi($terkunci, $terkunci->id, $hari);
+                }
+
+                $pengajuanPotongan = null;
+
+                if ($potongan !== null) {
+                    $pengajuanPotongan = $this->buatPengajuanPotongan(
+                        $terkunci,
+                        $potongan['c01'],
+                        $potongan['cutiTahunan'],
+                        $admin,
+                        $catatan === '' ? null : $catatan,
+                        $sekarang,
+                    );
+
+                    foreach ($potongan['c01'] as $hari) {
+                        $this->buatPresensi($terkunci, $pengajuanPotongan->id, $hari);
+                    }
                 }
 
                 return [
                     'pengajuan' => $terkunci->refresh(),
                     'jumlahPresensi' => count($hariKerja),
+                    'pengajuanPotongan' => $pengajuanPotongan,
                 ];
             });
         } catch (UniqueConstraintViolationException $error) {
@@ -143,5 +161,117 @@ class ApprovePengajuanAction
                 'pengajuan' => 'Persetujuan gagal karena ada presensi baru di rentang tanggal tersebut. Coba lagi.',
             ]);
         }
+    }
+
+    /**
+     * Pecah hari kerja pengajuan C03 yang melebihi batasnya (#174).
+     *
+     * Batas dihitung per hari kerja, bukan hari kalender. Sisa Cuti Tahunan
+     * dicek ulang di sini karena bisa saja berubah sejak pengajuan dikirim;
+     * bila kurang, persetujuan ditolak utuh.
+     *
+     * @param  list<array{id_jam_kerja: int|null, tanggal: string}>  $hariKerja
+     * @return array{
+     *     c03: list<array{id_jam_kerja: int|null, tanggal: string}>,
+     *     c01: list<array{id_jam_kerja: int|null, tanggal: string}>,
+     *     cutiTahunan: Cuti
+     * }|null null bila bukan C03 atau tidak melebihi batas
+     */
+    private function pecahC03(Pengajuan $pengajuan, array $hariKerja, int $tahun): ?array
+    {
+        if ($pengajuan->jenis !== 'cuti') {
+            return null;
+        }
+
+        $pengajuan->loadMissing(['pegawai', 'cuti']);
+        $cuti = $pengajuan->cuti;
+        $pegawai = $pengajuan->pegawai;
+
+        if ($cuti === null || $pegawai === null || $cuti->kode !== Cuti::KODE_ALASAN_PENTING) {
+            return null;
+        }
+
+        $batas = $cuti->maks_hari === null ? null : max(0, (int) $cuti->maks_hari);
+
+        if ($batas === null || count($hariKerja) <= $batas) {
+            return null;
+        }
+
+        $kelebihan = array_slice($hariKerja, $batas);
+
+        $cutiTahunan = Cuti::query()->where('kode', Cuti::KODE_TAHUNAN)->first();
+
+        if ($cutiTahunan === null) {
+            throw ValidationException::withMessages([
+                'pengajuan' => 'Tidak bisa disetujui: master Cuti Tahunan belum tersedia '
+                    .'untuk memotong hari kelebihan Cuti Alasan Penting.',
+            ]);
+        }
+
+        $sisa = (int) (($this->hitungSisaCuti)($pegawai, $cutiTahunan, $tahun)['totalTersedia'] ?? 0);
+        $jumlahKelebihan = count($kelebihan);
+
+        if ($jumlahKelebihan > $sisa) {
+            throw ValidationException::withMessages([
+                'pengajuan' => "Tidak bisa disetujui: kelebihan {$jumlahKelebihan} hari memotong Cuti Tahunan, "
+                    ."tetapi sisa Cuti Tahunan hanya {$sisa} hari.",
+            ]);
+        }
+
+        return [
+            'c03' => array_slice($hariKerja, 0, $batas),
+            'c01' => $kelebihan,
+            'cutiTahunan' => $cutiTahunan,
+        ];
+    }
+
+    /**
+     * Pengajuan C01 internal berstatus approved untuk hari kelebihan C03.
+     * Nama pengajuan dan penautan `id_pengajuan_induk` menjadi jejak audit
+     * bahwa pemotongan berasal dari pengajuan C03 (#174).
+     *
+     * @param  list<array{id_jam_kerja: int|null, tanggal: string}>  $hari
+     */
+    private function buatPengajuanPotongan(
+        Pengajuan $induk,
+        array $hari,
+        Cuti $cutiTahunan,
+        User $admin,
+        ?string $catatan,
+        CarbonImmutable $sekarang,
+    ): Pengajuan {
+        return Pengajuan::query()->create([
+            'id_pegawai' => $induk->id_pegawai,
+            'id_cuti' => $cutiTahunan->id,
+            'id_pengajuan_induk' => $induk->id,
+            'tanggal_mulai' => $hari[0]['tanggal'],
+            'tanggal_berakhir' => $hari[count($hari) - 1]['tanggal'],
+            'jenis' => 'cuti',
+            'keterangan' => "Potongan Cuti Tahunan dari pengajuan C03 #{$induk->id}.",
+            'status' => 'approved',
+            'disetujui_oleh' => $admin->id,
+            'disetujui_pada' => $sekarang->toDateTimeString(),
+            'catatan' => $catatan,
+        ]);
+    }
+
+    /**
+     * @param  array{id_jam_kerja: int|null, tanggal: string}  $hari
+     */
+    private function buatPresensi(Pengajuan $pengajuan, int $idPengajuan, array $hari): void
+    {
+        Presensi::query()->create([
+            'id_pegawai' => $pengajuan->id_pegawai,
+            'id_jam_kerja' => $hari['id_jam_kerja'],
+            'id_pengajuan' => $idPengajuan,
+            'tgl_presensi' => $hari['tanggal'],
+            'jam_masuk' => null,
+            'jam_keluar' => null,
+            'foto_masuk' => null,
+            'foto_keluar' => null,
+            'koordinat_masuk' => null,
+            'koordinat_keluar' => null,
+            'status' => $pengajuan->jenis,
+        ]);
     }
 }

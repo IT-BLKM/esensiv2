@@ -9,8 +9,13 @@
         : $cuti->firstWhere('id', (int) $idCutiTerpilih);
     $tampilkanAlasanHaji = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C04';
     $tampilkanRawatInap = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C05';
+    $tampilkanAlasanPenting = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C03';
     $cutiTahunan = $cuti->firstWhere('kode', 'C01');
     $ringkasTahunan = $cutiTahunan === null ? null : ($sisa[$cutiTahunan->id] ?? null);
+    $batasAlasanPenting = max(1, (int) ($cutiTerpilih?->maks_hari ?? 5));
+    $sisaTahunanC01 = $adaPegawai && $ringkasTahunan !== null
+        ? (int) $ringkasTahunan['totalTersedia']
+        : null;
     $bisaLangsungSetujui = $bisaLangsungSetujui ?? false;
 @endphp
 
@@ -91,6 +96,7 @@
         <p class="mt-1 text-xs text-gray-500">
             Wajib diisi bila jenis pengajuan Cuti. Pilih Cuti Sakit untuk pengajuan sakit.
             Izin memiliki kuota 2 hari per tahun dan tidak dapat dibawa ke tahun berikutnya.
+            Cuti Alasan Penting maksimal 5 hari kerja per pengajuan; kelebihannya memotong Cuti Tahunan.
         </p>
 
         @if ($adaPegawai && $ringkasTahunan !== null)
@@ -100,6 +106,24 @@
                 Total tersedia termasuk tabungan: <strong class="text-gray-700">{{ $ringkasTahunan['totalTersedia'] }} hari</strong>.
             </p>
         @endif
+
+        <div
+            id="blok-alasan-penting"
+            @class([
+                'mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800',
+                'hidden' => ! $tampilkanAlasanPenting,
+            ])
+        >
+            <p class="font-medium">Lebih dari {{ $batasAlasanPenting }} hari memotong Cuti Tahunan</p>
+            <p class="mt-1">
+                {{ $batasAlasanPenting }} hari pertama memakai Cuti Alasan Penting; hari berikutnya
+                memotong Cuti Tahunan
+                @if ($sisaTahunanC01 !== null)
+                    (sisa {{ $sisaTahunanC01 }} hari)
+                @endif.
+                Bila sisa tidak mencukupi, pengajuan akan ditolak.
+            </p>
+        </div>
 
         @error('id_cuti')
             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

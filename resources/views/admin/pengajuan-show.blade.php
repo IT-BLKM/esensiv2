@@ -40,6 +40,17 @@
 
         <x-card title="Data pengajuan">
             <div class="flex flex-col gap-3">
+                @if ($pengajuan->adalahPotonganC03() && $pengajuan->induk !== null)
+                    <x-alert variant="info" title="Pemotongan Cuti Tahunan">
+                        Baris ini dibuat otomatis saat pengajuan C03
+                        <a
+                            href="{{ route('admin.pengajuan.show', $pengajuan->induk) }}"
+                            class="font-medium underline underline-offset-4"
+                        >#{{ $pengajuan->induk->id }}</a>
+                        disetujui: hari pertama memakai Cuti Alasan Penting, sisanya memotong Cuti Tahunan.
+                    </x-alert>
+                @endif
+
                 <div class="flex flex-wrap items-center gap-2">
                     <x-badge :variant="$variantStatus">{{ $labelStatus }}</x-badge>
                     <span class="text-sm text-gray-600">{{ $labelJenis }}</span>
@@ -150,6 +161,20 @@
         @endif
 
         @if ($pengajuan->status === 'pending')
+            @if ($peringatanC03 !== null)
+                <x-alert
+                    :variant="$peringatanC03['mencukupi'] ? 'warning' : 'danger'"
+                    title="Melebihi batas Cuti Alasan Penting"
+                >
+                    {{ $peringatanC03['batas'] }} hari pertama memakai Cuti Alasan Penting;
+                    {{ $peringatanC03['kelebihan'] }} hari sisanya memotong Cuti Tahunan
+                    (sisa {{ $peringatanC03['sisaTahunan'] }} hari).
+                    @unless ($peringatanC03['mencukupi'])
+                        Sisa Cuti Tahunan tidak mencukupi, sehingga pengajuan ini tidak dapat disetujui.
+                    @endunless
+                </x-alert>
+            @endif
+
             <div class="grid gap-4 lg:grid-cols-2">
                 <x-card title="Setujui" subtitle="Baris presensi dibuat untuk hari kerja di atas.">
                     <form method="POST" action="{{ route('admin.pengajuan.approve', $pengajuan) }}" class="flex flex-col gap-3">

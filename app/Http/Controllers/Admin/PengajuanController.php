@@ -105,7 +105,7 @@ class PengajuanController extends Controller
         $pengajuan = null;
 
         try {
-            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int} $hasil */
+            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, pengajuanPotongan: Pengajuan|null} $hasil */
             $hasil = DB::transaction(function () use (
                 $create,
                 $approve,
@@ -118,7 +118,7 @@ class PengajuanController extends Controller
                 $pengajuan = $create($user, $data, $pegawai);
 
                 if (! $langsungSetujui) {
-                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0];
+                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0, 'pengajuanPotongan' => null];
                 }
 
                 return $approve($user, $pengajuan);
@@ -144,15 +144,20 @@ class PengajuanController extends Controller
             ? 'Pengajuan Dinas Luar setengah hari dibuat dan langsung disetujui. Pegawai cukup absen sekali pada hari tersebut.'
             : "Pengajuan untuk {$pegawai->nama} dibuat dan langsung disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
 
+        $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
+
         return redirect()->route('admin.pengajuan.show', $pengajuan)
             ->with('success', $pesan);
     }
 
-    public function show(Pengajuan $pengajuan, DaftarHariKerjaAction $daftarHariKerja): View
-    {
+    public function show(
+        Pengajuan $pengajuan,
+        DaftarHariKerjaAction $daftarHariKerja,
+        HitungSisaCutiAction $hitungSisaCuti,
+    ): View {
         $this->authorize('view', $pengajuan);
 
-        $pengajuan->loadMissing(['pegawai', 'cuti', 'penyetuju']);
+        $pengajuan->loadMissing(['pegawai', 'cuti', 'penyetuju', 'induk']);
 
         $mulai = CarbonImmutable::parse((string) $pengajuan->tanggal_mulai)->startOfDay();
         $selesai = CarbonImmutable::parse((string) $pengajuan->tanggal_berakhir)->startOfDay();
@@ -164,6 +169,7 @@ class PengajuanController extends Controller
         return view('admin.pengajuan-show', [
             'pengajuan' => $pengajuan,
             'hariKerja' => $hariKerja,
+            'peringatanC03' => $this->peringatanC03($pengajuan, $hariKerja, $hitungSisaCuti),
             'jumlahPresensiTerkait' => Presensi::query()
                 ->where('id_pengajuan', $pengajuan->id)
                 ->count(),
@@ -185,6 +191,8 @@ class PengajuanController extends Controller
             && $hasil['pengajuan']->mode_dl === Pengajuan::MODE_DL_SETENGAH
                 ? 'Pengajuan Dinas Luar setengah hari disetujui. Pegawai cukup absen sekali pada hari tersebut.'
                 : "Pengajuan disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
+
+        $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
             ->with('success', $pesan);
@@ -214,5 +222,62 @@ class PengajuanController extends Controller
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
             ->with('success', "Persetujuan dibatalkan. {$hasil['jumlahPresensiDihapus']} baris presensi dihapus.");
+    }
+
+    /**
+     * Peringatan pemotongan Cuti Tahunan untuk pengajuan C03 yang melebihi
+     * batasnya (#174). Hanya untuk pengajuan yang masih menunggu; setelah
+     * disetujui pemecahannya sudah dilakukan.
+     *
+     * @param  list<array{id_jam_kerja: int|null, tanggal: string}>  $hariKerja
+     * @return array{batas: int, kelebihan: int, sisaTahunan: int, mencukupi: bool}|null
+     */
+    private function peringatanC03(
+        Pengajuan $pengajuan,
+        array $hariKerja,
+        HitungSisaCutiAction $hitungSisaCuti,
+    ): ?array {
+        $cuti = $pengajuan->cuti;
+        $pegawai = $pengajuan->pegawai;
+
+        if ($pengajuan->status !== 'pending'
+            || $pengajuan->jenis !== 'cuti'
+            || $cuti === null
+            || $cuti->kode !== Cuti::KODE_ALASAN_PENTING
+            || $pegawai === null) {
+            return null;
+        }
+
+        $batas = $cuti->maks_hari === null ? null : max(0, (int) $cuti->maks_hari);
+
+        if ($batas === null || count($hariKerja) <= $batas) {
+            return null;
+        }
+
+        $kelebihan = count($hariKerja) - $batas;
+        $tahun = CarbonImmutable::parse((string) $pengajuan->tanggal_mulai)->year;
+        $cutiTahunan = Cuti::query()->where('kode', Cuti::KODE_TAHUNAN)->first();
+        $sisaTahunan = $cutiTahunan === null
+            ? 0
+            : (int) ($hitungSisaCuti($pegawai, $cutiTahunan, $tahun)['totalTersedia'] ?? 0);
+
+        return [
+            'batas' => $batas,
+            'kelebihan' => $kelebihan,
+            'sisaTahunan' => $sisaTahunan,
+            'mencukupi' => $kelebihan <= $sisaTahunan,
+        ];
+    }
+
+    /**
+     * Sambungan pesan sukses approve bila ada pemecahan C03 ke C01 (#174).
+     */
+    private function pesanPotonganC03(?Pengajuan $pengajuanPotongan): string
+    {
+        if ($pengajuanPotongan === null) {
+            return '';
+        }
+
+        return " Pemotongan Cuti Tahunan dicatat pada pengajuan #{$pengajuanPotongan->id}.";
     }
 }

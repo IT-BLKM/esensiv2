@@ -289,8 +289,10 @@ it('keeps Cuti Alasan Penting independent from Cuti Tahunan', function () {
     $tahunan = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
     $alasanPenting = app(HitungSisaCutiAction::class)($pegawai, $c03, 2026);
 
+    // Batas C03 berlaku per pengajuan (#174), jadi pemakaian tahun berjalan
+    // tidak mengurangi `totalTersedia`.
     expect($tahunan['totalTersedia'])->toBe(12)
-        ->and($alasanPenting['totalTersedia'])->toBe(25);
+        ->and($alasanPenting['totalTersedia'])->toBe(30);
 });
 
 it('allows Cuti Besar only after five years or with a hajj reason', function () {

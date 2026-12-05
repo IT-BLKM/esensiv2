@@ -137,7 +137,12 @@
                                     </span>
                                 @endif
                             </x-table.td>
-                            <x-table.td>{{ $labelJenis }}</x-table.td>
+                            <x-table.td>
+                                {{ $labelJenis }}
+                                @if ($item->id_pengajuan_induk !== null)
+                                    <span class="block text-xs text-gray-600">Potongan C03</span>
+                                @endif
+                            </x-table.td>
                             <x-table.td align="center">
                                 <x-badge :variant="$variantStatus">{{ $labelStatus }}</x-badge>
                             </x-table.td>
