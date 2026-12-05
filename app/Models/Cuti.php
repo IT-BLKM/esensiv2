@@ -23,6 +23,8 @@ class Cuti extends Model
 
     public const KODE_SAKIT = 'C05';
 
+    public const KODE_IZIN = 'C06';
+
     /**
      * Nama tabel eksplisit sesuai spesifikasi Database Esensi.
      */

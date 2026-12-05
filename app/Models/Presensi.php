@@ -93,7 +93,9 @@ class Presensi extends Model
     {
         $cuti = $this->pengajuan?->cuti;
 
-        if ($this->status === 'cuti' && $cuti?->kode === Cuti::KODE_SAKIT) {
+        if ($this->status === 'cuti'
+            && $cuti !== null
+            && in_array($cuti->kode, [Cuti::KODE_SAKIT, Cuti::KODE_IZIN], true)) {
             return (string) $cuti->nama;
         }
 
