@@ -26,6 +26,9 @@ class PegawaiFactory extends Factory
             'nip' => fake()->unique()->numerify('##################'),
             'nama' => fake()->name(),
             'jabatan' => fake()->jobTitle(),
+            // Default sudah lolos syarat 5 tahun masa kerja C04 (#175);
+            // test yang memeriksa masa kerja mengeset `tmt` secara eksplisit.
+            'tmt' => now()->subYears(10)->toDateString(),
             'foto' => null,
             'no_hp' => fake()->numerify('08##########'),
         ];

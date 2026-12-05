@@ -137,6 +137,30 @@
                     </div>
                 </div>
 
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="tmt" class="block text-sm font-medium text-gray-700">TMT</label>
+                        <x-input
+                            id="tmt"
+                            name="tmt"
+                            type="date"
+                            :value="old('tmt', $pegawai->tmt?->toDateString())"
+                            :invalid="$errors->has('tmt')"
+                            max="{{ now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->toDateString() }}"
+                            class="mt-1"
+                        />
+                        <p class="mt-1 text-xs text-gray-600">
+                            Tanggal mulai kerja. Wajib untuk syarat Cuti Besar (5 tahun masa kerja).
+                            @if ($pegawai->tmt === null)
+                                Data lama belum memiliki TMT — isi agar pegawai dapat mengajukan Cuti Besar.
+                            @endif
+                        </p>
+                        @error('tmt')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
                 <div>
                     <label for="foto" class="block text-sm font-medium text-gray-700">Foto profil</label>
                     @if ($pegawai->foto)

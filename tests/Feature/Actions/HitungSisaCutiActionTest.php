@@ -20,7 +20,7 @@ uses(LazilyRefreshDatabase::class);
  * - rollover min(sisa, maks_bawa), idempotent, tidak menimpa init ETL
  * - C02 menghanguskan kuota C01 tahun berjalan (tabungan lama tetap)
  * - C03 berdiri sendiri
- * - C04 butuh 5 tahun atau alasan haji
+ * - C04 butuh masa kerja 5 tahun sejak TMT (#175)
  */
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-06-15 09:00:00', 'Asia/Jakarta'));
@@ -295,32 +295,77 @@ it('keeps Cuti Alasan Penting independent from Cuti Tahunan', function () {
         ->and($alasanPenting['totalTersedia'])->toBe(30);
 });
 
-it('allows Cuti Besar only after five years or with a hajj reason', function () {
-    $pegawai = Pegawai::factory()->create();
+it('allows Cuti Besar exactly five years after the TMT', function () {
+    $pegawai = Pegawai::factory()->create(['tmt' => '2021-06-15']);
     $c04 = cutiMaster('C04', 'Cuti Besar', 90, 90, 0);
 
-    pengajuanCuti($pegawai, $c04, '2023-03-01', '2023-06-01');
+    $hasil = app(HitungSisaCutiAction::class)(
+        $pegawai,
+        $c04,
+        2026,
+        CarbonImmutable::parse('2026-06-15'),
+    );
 
-    $tanpaHaji = app(HitungSisaCutiAction::class)($pegawai, $c04, 2026);
-    $denganHaji = app(HitungSisaCutiAction::class)($pegawai, $c04, 2026, true);
-
-    expect($tanpaHaji['memenuhiSyarat'])->toBeFalse()
-        ->and($tanpaHaji['totalTersedia'])->toBe(0)
-        ->and($tanpaHaji['alasanTidakMemenuhi'])->not->toBeNull()
-        ->and($denganHaji['memenuhiSyarat'])->toBeTrue()
-        ->and($denganHaji['totalTersedia'])->toBe(90);
+    expect($hasil['memenuhiSyarat'])->toBeTrue()
+        ->and($hasil['totalTersedia'])->toBe(90)
+        ->and($hasil['alasanTidakMemenuhi'])->toBeNull();
 });
 
-it('allows Cuti Besar when the last one was more than five years ago', function () {
-    $pegawai = Pegawai::factory()->create();
+it('blocks Cuti Besar one day before the five years are complete', function () {
+    $pegawai = Pegawai::factory()->create(['tmt' => '2021-06-16']);
     $c04 = cutiMaster('C04', 'Cuti Besar', 90, 90, 0);
 
-    pengajuanCuti($pegawai, $c04, '2021-03-01', '2021-06-01');
+    $hasil = app(HitungSisaCutiAction::class)(
+        $pegawai,
+        $c04,
+        2026,
+        CarbonImmutable::parse('2026-06-15'),
+    );
 
-    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c04, 2026);
+    expect($hasil['memenuhiSyarat'])->toBeFalse()
+        ->and($hasil['totalTersedia'])->toBe(0)
+        ->and($hasil['alasanTidakMemenuhi'])->toContain('16/06/2021')
+        ->and($hasil['alasanTidakMemenuhi'])->toContain('16/06/2026');
+});
+
+it('allows Cuti Besar when the service length is beyond five years', function () {
+    $pegawai = Pegawai::factory()->create(['tmt' => '2020-01-01']);
+    $c04 = cutiMaster('C04', 'Cuti Besar', 90, 90, 0);
+
+    $hasil = app(HitungSisaCutiAction::class)(
+        $pegawai,
+        $c04,
+        2026,
+        CarbonImmutable::parse('2026-06-15'),
+    );
 
     expect($hasil['memenuhiSyarat'])->toBeTrue()
         ->and($hasil['totalTersedia'])->toBe(90);
+});
+
+it('blocks Cuti Besar when the TMT is empty', function () {
+    $pegawai = Pegawai::factory()->create(['tmt' => null]);
+    $c04 = cutiMaster('C04', 'Cuti Besar', 90, 90, 0);
+
+    $hasil = app(HitungSisaCutiAction::class)(
+        $pegawai,
+        $c04,
+        2026,
+        CarbonImmutable::parse('2026-06-15'),
+    );
+
+    expect($hasil['memenuhiSyarat'])->toBeFalse()
+        ->and($hasil['totalTersedia'])->toBe(0)
+        ->and($hasil['alasanTidakMemenuhi'])->toContain('TMT');
+});
+
+it('falls back to today when no application start date is given', function () {
+    $c04 = cutiMaster('C04', 'Cuti Besar', 90, 90, 0);
+    $belum = Pegawai::factory()->create(['tmt' => '2021-06-16']);
+    $sudah = Pegawai::factory()->create(['tmt' => '2021-06-15']);
+
+    expect(app(HitungSisaCutiAction::class)($belum, $c04, 2026)['memenuhiSyarat'])->toBeFalse()
+        ->and(app(HitungSisaCutiAction::class)($sudah, $c04, 2026)['memenuhiSyarat'])->toBeTrue();
 });
 
 it('does not count weekends when an approved leave spans Friday to Monday', function () {

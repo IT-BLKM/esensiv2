@@ -133,12 +133,6 @@ parameters:
 			path: app/Actions/Pengajuan/CreatePengajuanAction.php
 
 		-
-			message: '#^Cannot unset offset ''alasan_haji'' on array\{tanggal_mulai\: string, tanggal_berakhir\: string, jenis\: string, keterangan\: string, mode_dl\?\: string\|null, id_cuti\?\: int\|null, lampiran\?\: Illuminate\\Http\\UploadedFile\|string\|null\}\.$#'
-			identifier: unset.offset
-			count: 1
-			path: app/Actions/Pengajuan/UpdatePengajuanAction.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$nama\.$#'
 			identifier: property.notFound
 			count: 1

@@ -47,6 +47,7 @@
                         <x-table.th>NIP</x-table.th>
                         <x-table.th>Nama</x-table.th>
                         <x-table.th>Jabatan</x-table.th>
+                        <x-table.th>TMT / Masa kerja</x-table.th>
                         <x-table.th>Kelompok WFH</x-table.th>
                         <x-table.th>Departemen</x-table.th>
                         <x-table.th>No. HP</x-table.th>
@@ -60,6 +61,14 @@
                             <x-table.td>{{ $item->nip }}</x-table.td>
                             <x-table.td>{{ $item->nama }}</x-table.td>
                             <x-table.td>{{ $item->jabatan }}</x-table.td>
+                            <x-table.td>
+                                @if ($item->tmt)
+                                    <div>{{ $item->tmt->format('d/m/Y') }}</div>
+                                    <div class="text-xs text-gray-500">{{ $item->masaKerja() }}</div>
+                                @else
+                                    <span class="text-gray-400">—</span>
+                                @endif
+                            </x-table.td>
                             <x-table.td>
                                 @if ($item->kelompok)
                                     <div class="flex flex-wrap items-center gap-1">
@@ -109,7 +118,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <x-table.td colspan="8">Belum ada pegawai yang cocok.</x-table.td>
+                            <x-table.td colspan="9">Belum ada pegawai yang cocok.</x-table.td>
                         </tr>
                     @endforelse
                 </tbody>

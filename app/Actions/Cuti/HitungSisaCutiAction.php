@@ -4,7 +4,7 @@ namespace App\Actions\Cuti;
 
 use App\Models\Cuti;
 use App\Models\Pegawai;
-use App\Models\Pengajuan;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 
 /**
@@ -18,8 +18,9 @@ use Carbon\CarbonImmutable;
  *   Batasnya berlaku per pengajuan (#174): satu pengajuan memakai paling
  *   banyak `maks_hari` hari C03 dan kelebihannya memotong C01, sehingga
  *   `totalTersedia` selalu `maks_hari` berapa pun pemakaian tahun berjalan.
- * - C04 Cuti Besar: hanya boleh bila belum pernah dalam 5 tahun kalender
- *   terakhir, atau alasan haji (justifikasi manual dari form/admin).
+ * - C04 Cuti Besar: mensyaratkan masa kerja minimal 5 tahun sejak TMT,
+ *   dihitung terhadap tanggal mulai pengajuan (#175). TMT wajib terisi;
+ *   pegawai dengan TMT kosong tidak dapat mengajukan C04.
  * - C05 Cuti Sakit: tanpa kuota tahunan, sehingga tidak mengurangi C01.
  *
  * Hasilnya dipakai form pengajuan (#36) dan panel approve (#39).
@@ -33,6 +34,10 @@ class HitungSisaCutiAction
     ) {}
 
     /**
+     * @param  CarbonImmutable|null  $tanggalMulai  Tanggal mulai pengajuan; pembanding
+     *                                              syarat masa kerja C04 (#175). Bila
+     *                                              kosong dipakai hari ini, misalnya untuk
+     *                                              pratinjau sisa kuota di form.
      * @return array{
      *     kode: string,
      *     nama: string,
@@ -49,7 +54,7 @@ class HitungSisaCutiAction
      *     alasanTidakMemenuhi: string|null
      * }
      */
-    public function __invoke(Pegawai $pegawai, Cuti $cuti, int $tahun, bool $alasanHaji = false): array
+    public function __invoke(Pegawai $pegawai, Cuti $cuti, int $tahun, ?CarbonImmutable $tanggalMulai = null): array
     {
         if ($cuti->kode === Cuti::KODE_TAHUNAN) {
             /*
@@ -92,13 +97,10 @@ class HitungSisaCutiAction
         $alasanTidakMemenuhi = null;
 
         if ($cuti->kode === Cuti::KODE_BESAR) {
-            $memenuhiSyarat = $alasanHaji
-                || ! $this->pernahCutiBesarLimaTahun($pegawai, $cuti, $tahun);
+            $syaratMasaKerja = $this->syaratMasaKerja($pegawai, $tanggalMulai);
 
-            if (! $memenuhiSyarat) {
-                $alasanTidakMemenuhi = 'Cuti besar hanya dapat diambil setelah 5 tahun tidak pernah '
-                    .'mengambil cuti besar, kecuali dengan alasan haji.';
-            }
+            $memenuhiSyarat = $syaratMasaKerja['memenuhi'];
+            $alasanTidakMemenuhi = $syaratMasaKerja['alasan'];
         }
 
         $totalTersedia = $memenuhiSyarat
@@ -123,17 +125,55 @@ class HitungSisaCutiAction
     }
 
     /**
-     * Lima tahun kalender terakhir, termasuk tahun berjalan.
+     * Syarat masa kerja Cuti Besar (#175): TMT wajib terisi dan sudah berjalan
+     * minimal 5 tahun pada tanggal mulai pengajuan. Bila belum, pesan
+     * menyebut TMT pegawai beserta tanggal mulai diajukan.
+     *
+     * @return array{memenuhi: bool, alasan: string|null}
      */
-    private function pernahCutiBesarLimaTahun(Pegawai $pegawai, Cuti $cuti, int $tahun): bool
+    private function syaratMasaKerja(Pegawai $pegawai, ?CarbonImmutable $tanggalMulai): array
     {
-        return Pengajuan::query()
-            ->where('id_pegawai', $pegawai->id)
-            ->where('jenis', 'cuti')
-            ->where('status', 'approved')
-            ->where('id_cuti', $cuti->id)
-            ->whereBetween('tanggal_mulai', [($tahun - 4).'-01-01', "{$tahun}-12-31"])
-            ->exists();
+        $tmt = $this->tmtPegawai($pegawai);
+
+        if ($tmt === null) {
+            return [
+                'memenuhi' => false,
+                'alasan' => 'Cuti Besar mensyaratkan masa kerja minimal 5 tahun, tetapi TMT pegawai '
+                    .'belum diisi. Isi TMT pada data pegawai sebelum mengajukan Cuti Besar.',
+            ];
+        }
+
+        $acuan = ($tanggalMulai ?? $this->hariIni())->toDateString();
+        $eligible = $tmt->addYears(5)->toDateString();
+
+        // Bandingkan tanggal murni (Y-m-d) supaya zona waktu tidak mengubah hasil.
+        if ($acuan < $eligible) {
+            return [
+                'memenuhi' => false,
+                'alasan' => 'Cuti Besar mensyaratkan masa kerja minimal 5 tahun. TMT pegawai '
+                    .$tmt->format('d/m/Y').', sehingga baru dapat diajukan mulai '
+                    .CarbonImmutable::parse($eligible)->format('d/m/Y').'.',
+            ];
+        }
+
+        return ['memenuhi' => true, 'alasan' => null];
+    }
+
+    /**
+     * TMT sebagai CarbonImmutable; null bila belum diisi.
+     */
+    private function tmtPegawai(Pegawai $pegawai): ?CarbonImmutable
+    {
+        $tmt = $pegawai->getAttribute('tmt');
+
+        return $tmt instanceof Carbon
+            ? CarbonImmutable::parse($tmt->toDateString())
+            : null;
+    }
+
+    private function hariIni(): CarbonImmutable
+    {
+        return CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->startOfDay();
     }
 
     private function tahunSekarang(): int

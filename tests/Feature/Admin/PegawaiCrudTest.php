@@ -4,6 +4,7 @@ use App\Actions\Pegawai\BuatPasswordAwalAction;
 use App\Models\Departemen;
 use App\Models\Pegawai;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -41,6 +42,7 @@ function pegawaiUntukCrud(): Pegawai
         'nip' => '199302032022032001',
         'nama' => 'Budi Santoso',
         'jabatan' => 'Staf',
+        'tmt' => '2020-01-01',
         'no_hp' => '081234567890',
         'foto' => null,
     ]);
@@ -56,6 +58,7 @@ function dataPegawaiValid(Departemen $departemen): array
         'email' => 'budi@example.test',
         'nama' => 'Budi Santoso',
         'jabatan' => 'Staf',
+        'tmt' => '2020-01-01',
         'id_dept' => $departemen->id,
         'no_hp' => '081234567890',
     ];
@@ -134,6 +137,7 @@ it('renders a multipart create form without any password input', function () {
         ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('name="nip"', false)
         ->assertSee('name="email"', false)
+        ->assertSee('name="tmt"', false)
         ->assertSee('name="foto"', false)
         ->assertSee('accept=".jpg,.jpeg,.png"', false)
         ->assertDontSee('name="password"', false);
@@ -178,6 +182,55 @@ it('creates a pegawai without a photo', function () {
         ->assertSessionHasNoErrors();
 
     expect(Pegawai::firstOrFail()->foto)->toBeNull();
+});
+
+it('stores the TMT on create and update but rejects a TMT in the future', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $departemen = departemenUntukPegawai();
+
+    $this->actingAs($admin)->post(route('admin.pegawai.store'), [
+        ...dataPegawaiValid($departemen),
+        'tmt' => '2020-01-01',
+    ])
+        ->assertRedirect(route('admin.pegawai.index'))
+        ->assertSessionHasNoErrors();
+
+    $pegawai = Pegawai::firstOrFail();
+
+    expect($pegawai->tmt?->toDateString())->toBe('2020-01-01');
+
+    $this->actingAs($admin)->put(route('admin.pegawai.update', $pegawai), [
+        ...dataPegawaiValid($departemen),
+        'tmt' => '2021-02-03',
+    ])
+        ->assertRedirect(route('admin.pegawai.index'))
+        ->assertSessionHasNoErrors();
+
+    expect($pegawai->refresh()->tmt?->toDateString())->toBe('2021-02-03');
+
+    $this->actingAs($admin)->put(route('admin.pegawai.update', $pegawai), [
+        ...dataPegawaiValid($departemen),
+        'tmt' => now()->addYear()->toDateString(),
+    ])->assertSessionHasErrors(['tmt' => 'TMT tidak boleh di masa depan.']);
+
+    expect($pegawai->refresh()->tmt?->toDateString())->toBe('2021-02-03');
+});
+
+it('shows the TMT and service length in the pegawai list', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-06-15 09:00:00', 'Asia/Jakarta'));
+    $admin = User::factory()->create(['role' => 'admin']);
+    pegawaiUntukCrud();
+    $tanpaTmt = Pegawai::factory()->create([
+        'nip' => '199401012019012002',
+        'nama' => 'Siti Aminah',
+        'tmt' => null,
+    ]);
+
+    $this->actingAs($admin)->get(route('admin.pegawai.index'))
+        ->assertOk()
+        ->assertSee('01/01/2020')
+        ->assertSee('6 tahun 5 bulan')
+        ->assertSee($tanpaTmt->nama);
 });
 
 it('rejects an empty create payload', function () {
@@ -266,6 +319,7 @@ it('renders the edit form with the current values and photo', function () {
         ->assertSee('Ubah pegawai')
         ->assertSee(route('admin.pegawai.update', $pegawai), false)
         ->assertSee('value="199302032022032001"', false)
+        ->assertSee('value="2020-01-01"', false)
         ->assertSee('value="budi.lama@example.test"', false)
         ->assertSee('value="Budi Santoso"', false)
         ->assertSee('enctype="multipart/form-data"', false)

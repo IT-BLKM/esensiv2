@@ -7,9 +7,16 @@
     $cutiTerpilih = $idCutiTerpilih === null
         ? null
         : $cuti->firstWhere('id', (int) $idCutiTerpilih);
-    $tampilkanAlasanHaji = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C04';
     $tampilkanRawatInap = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C05';
     $tampilkanAlasanPenting = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C03';
+    $tampilkanCutiBesar = $jenisTerpilih === 'cuti' && $cutiTerpilih?->kode === 'C04';
+    $cutiBesar = $cuti->firstWhere('kode', 'C04');
+    $ringkasBesar = $cutiBesar === null ? null : ($sisa[$cutiBesar->id] ?? null);
+    // Peringatan syarat masa kerja 5 tahun (#175): dirender bila pegawai yang
+    // dipilih belum memenuhi, lalu ditampilkan JS saat C04 dipilih.
+    $peringatanC04 = ($ringkasBesar['memenuhiSyarat'] ?? true) === false
+        ? (string) ($ringkasBesar['alasanTidakMemenuhi'] ?? '')
+        : null;
     $cutiTahunan = $cuti->firstWhere('kode', 'C01');
     $ringkasTahunan = $cutiTahunan === null ? null : ($sisa[$cutiTahunan->id] ?? null);
     $batasAlasanPenting = max(1, (int) ($cutiTerpilih?->maks_hari ?? 5));
@@ -97,6 +104,7 @@
             Wajib diisi bila jenis pengajuan Cuti. Pilih Cuti Sakit untuk pengajuan sakit.
             Izin memiliki kuota 2 hari per tahun dan tidak dapat dibawa ke tahun berikutnya.
             Cuti Alasan Penting maksimal 5 hari kerja per pengajuan; kelebihannya memotong Cuti Tahunan.
+            Cuti Besar dapat diajukan setelah masa kerja 5 tahun sejak TMT.
         </p>
 
         @if ($adaPegawai && $ringkasTahunan !== null)
@@ -124,6 +132,19 @@
                 Bila sisa tidak mencukupi, pengajuan akan ditolak.
             </p>
         </div>
+
+        @if ($peringatanC04 !== null)
+            <div
+                id="blok-cuti-besar"
+                @class([
+                    'mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800',
+                    'hidden' => ! $tampilkanCutiBesar,
+                ])
+            >
+                <p class="font-medium">Belum memenuhi syarat Cuti Besar</p>
+                <p class="mt-1">{{ $peringatanC04 }}</p>
+            </div>
+        @endif
 
         @error('id_cuti')
             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
@@ -181,36 +202,6 @@
             Setengah: cukup absen sekali pada hari itu, tanpa absen pulang dan tidak dihitung terlambat.
         </p>
         @error('mode_dl')
-            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-        @enderror
-    </div>
-
-    <div
-        id="blok-alasan-haji"
-        @class([
-            'rounded-md border border-gray-200 bg-gray-50 px-3 py-2',
-            'hidden' => ! $tampilkanAlasanHaji,
-        ])
-    >
-        <label for="alasan_haji" class="flex items-start gap-2 text-sm text-gray-700">
-            <input
-                type="checkbox"
-                id="alasan_haji"
-                name="alasan_haji"
-                value="1"
-                @checked(old('alasan_haji'))
-                @if (! $tampilkanAlasanHaji) disabled @endif
-                class="mt-0.5 h-4 w-4 rounded border-gray-300 accent-brand-600"
-            >
-            <span>
-                <span class="font-medium text-gray-900">Cuti Besar dengan alasan haji</span>
-                <span class="block text-xs text-gray-600">
-                    Centang hanya untuk Cuti Besar (C04). Tanpa centang, C04 mensyaratkan
-                    5 tahun tidak pernah mengambil cuti besar.
-                </span>
-            </span>
-        </label>
-        @error('alasan_haji')
             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
         @enderror
     </div>

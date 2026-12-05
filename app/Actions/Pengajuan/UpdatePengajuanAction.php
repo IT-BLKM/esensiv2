@@ -17,14 +17,11 @@ class UpdatePengajuanAction
      * Ubah pengajuan hanya setelah policy memeriksa kepemilikan.
      * Field owner/status/approval sengaja tidak masuk $data.
      *
-     * @param  array{tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, id_cuti?: int|null, alasan_haji?: bool|string|null, rawat_inap?: bool|string|null, lampiran?: UploadedFile|string|null}  $data
+     * @param  array{tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, id_cuti?: int|null, rawat_inap?: bool|string|null, lampiran?: UploadedFile|string|null}  $data
      */
     public function __invoke(User $user, Pengajuan $pengajuan, array $data): Pengajuan
     {
         Gate::forUser($user)->authorize('update', $pengajuan);
-
-        // Penanda haji hanya dipakai untuk validasi kelayakan C04, bukan kolom DB.
-        unset($data['alasan_haji']);
 
         // Selalu set ulang agar pengajuan yang beralih dari C05 tidak
         // menyisakan penanda rawat inap lama.
