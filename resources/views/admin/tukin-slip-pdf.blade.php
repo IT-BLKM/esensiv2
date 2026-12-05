@@ -70,6 +70,7 @@
             <tr><td>PSW2</td><td class="center">{{ $r['jumlahPsw2'] }}</td><td class="right">{{ number_format($r['jumlahPsw2'] * $r['persenTingkat']['PSW2'], 2, ',', '.') }}%</td></tr>
             <tr><td>PSW3</td><td class="center">{{ $r['jumlahPsw3'] }}</td><td class="right">{{ number_format($r['jumlahPsw3'] * $r['persenTingkat']['PSW3'], 2, ',', '.') }}%</td></tr>
             <tr><td>PSW4</td><td class="center">{{ $r['jumlahPsw4'] }}</td><td class="right">{{ number_format($r['jumlahPsw4'] * $r['persenTingkat']['PSW4'], 2, ',', '.') }}%</td></tr>
+            <tr><td>Cuti Sakit</td><td class="center">{{ $r['jumlahHariCutiSakit'] }}</td><td class="right">{{ number_format($r['persenCutiSakit'], 2, ',', '.') }}%</td></tr>
             @foreach ($data['koreksi'] ?? [] as $koreksi)
                 <tr>
                     <td>Koreksi manual: {{ $koreksi['alasan'] }}</td>

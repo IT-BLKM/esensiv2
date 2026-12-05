@@ -193,7 +193,7 @@
                     >Cetak slip PDF</a>
                 </div>
 
-                <div class="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-7">
+                <div class="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4 lg:grid-cols-8">
                     <div class="rounded-md bg-gray-50 px-3 py-2">
                         <p class="text-xs text-gray-600">Total % TL</p>
                         <p class="font-semibold text-gray-900">{{ number_format($detail['ringkasan']['totalPersenTl'], 2, ',', '.') }}%</p>
@@ -201,6 +201,10 @@
                     <div class="rounded-md bg-gray-50 px-3 py-2">
                         <p class="text-xs text-gray-600">Total % PSW</p>
                         <p class="font-semibold text-gray-900">{{ number_format($detail['ringkasan']['totalPersenPsw'], 2, ',', '.') }}%</p>
+                    </div>
+                    <div class="rounded-md bg-gray-50 px-3 py-2">
+                        <p class="text-xs text-gray-600">Cuti Sakit</p>
+                        <p class="font-semibold text-gray-900">{{ number_format($detail['ringkasan']['persenCutiSakit'], 2, ',', '.') }}%</p>
                     </div>
                     <div class="rounded-md bg-gray-50 px-3 py-2">
                         <p class="text-xs text-gray-600">Koreksi</p>
@@ -223,6 +227,28 @@
                         <p class="font-semibold text-gray-900">{{ $detail['ringkasan']['potonganNominal'] === null ? '—' : 'Rp '.number_format($detail['ringkasan']['potonganNominal'], 0, ',', '.') }}</p>
                     </div>
                 </div>
+
+                @if ($detail['rincianCutiSakit'] !== [])
+                    <div class="mb-3 rounded-md bg-amber-50 px-3 py-2">
+                        <p class="text-xs font-medium text-amber-800">Potongan Cuti Sakit</p>
+                        <p class="mt-1 text-sm text-amber-900">
+                            {{ number_format($detail['ringkasan']['persenCutiSakit'], 2, ',', '.') }}%
+                            dari {{ $detail['ringkasan']['jumlahHariCutiSakit'] }} hari kerja kena potongan.
+                        </p>
+                        <ul class="mt-1 flex flex-col gap-0.5 text-xs text-amber-700">
+                            @foreach ($detail['rincianCutiSakit'] as $episode)
+                                <li>
+                                    {{ \Carbon\Carbon::parse($episode['tanggal_mulai'])->locale('id')->translatedFormat('d M Y') }}
+                                    – {{ \Carbon\Carbon::parse($episode['tanggal_berakhir'])->locale('id')->translatedFormat('d M Y') }}
+                                    ({{ $episode['rawat_inap'] ? 'rawat inap' : 'sakit biasa' }},
+                                    bebas s/d hari ke-{{ $episode['batas_bebas'] }},
+                                    {{ $episode['hari_dihitung'] }} hari kena,
+                                    {{ number_format($episode['persen'], 2, ',', '.') }}%)
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
 
                 @if ($detail['baris'] === [])
                     <x-alert variant="info">Tidak ada potongan TL/PSW pada {{ $labelPeriode }}.</x-alert>

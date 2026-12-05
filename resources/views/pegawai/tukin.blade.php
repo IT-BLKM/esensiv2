@@ -50,7 +50,7 @@
                 </x-alert>
             @endif
 
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <div class="rounded-md border border-brand-200 bg-brand-50 px-3 py-2">
                     <p class="text-xs text-brand-800">Total potongan</p>
                     <p class="mt-1 text-lg font-semibold text-brand-900">{{ number_format($detail['ringkasan']['totalPersenAkhir'], 2, ',', '.') }}%</p>
@@ -64,10 +64,36 @@
                     <p class="mt-1 text-lg font-semibold text-gray-900">{{ number_format($detail['ringkasan']['totalPersenPsw'], 2, ',', '.') }}%</p>
                 </div>
                 <div class="rounded-md border border-gray-200 px-3 py-2">
+                    <p class="text-xs text-gray-600">Cuti Sakit</p>
+                    <p class="mt-1 text-lg font-semibold text-gray-900">{{ number_format($detail['ringkasan']['persenCutiSakit'], 2, ',', '.') }}%</p>
+                </div>
+                <div class="rounded-md border border-gray-200 px-3 py-2">
                     <p class="text-xs text-gray-600">Hari diganti</p>
                     <p class="mt-1 text-lg font-semibold text-gray-900">{{ $detail['ringkasan']['jumlahPenggantian'] }}</p>
                 </div>
             </div>
+
+            @if ($detail['rincianCutiSakit'] !== [])
+                <div class="rounded-md bg-amber-50 px-3 py-2 text-sm">
+                    <p class="text-xs font-medium text-amber-800">Potongan Cuti Sakit</p>
+                    <p class="mt-1 text-amber-900">
+                        {{ number_format($detail['ringkasan']['persenCutiSakit'], 2, ',', '.') }}%
+                        dari {{ $detail['ringkasan']['jumlahHariCutiSakit'] }} hari kerja kena potongan.
+                    </p>
+                    <ul class="mt-1 flex flex-col gap-0.5 text-xs text-amber-700">
+                        @foreach ($detail['rincianCutiSakit'] as $episode)
+                            <li>
+                                {{ \Carbon\Carbon::parse($episode['tanggal_mulai'])->locale('id')->translatedFormat('d M Y') }}
+                                – {{ \Carbon\Carbon::parse($episode['tanggal_berakhir'])->locale('id')->translatedFormat('d M Y') }}
+                                ({{ $episode['rawat_inap'] ? 'rawat inap' : 'sakit biasa' }},
+                                bebas s/d hari ke-{{ $episode['batas_bebas'] }},
+                                {{ $episode['hari_dihitung'] }} hari kena,
+                                {{ number_format($episode['persen'], 2, ',', '.') }}%)
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <x-card title="Rincian {{ $labelPeriode }}">
                 @if ($detail['baris'] === [])

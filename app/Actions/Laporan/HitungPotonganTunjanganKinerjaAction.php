@@ -16,16 +16,20 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * Hitung potongan tunjangan kinerja dari keterlambatan (TL) dan pulang
- * sebelum waktu (PSW), mengikuti Lampiran I & II Permenkes RI No. 41/2022.
+ * Hitung potongan tunjangan kinerja dari keterlambatan (TL), pulang
+ * sebelum waktu (PSW), dan cuti sakit (issue #173).
  *
  * Satu baris presensi menghasilkan paling banyak satu tingkat TL dan satu
  * tingkat PSW. Persentase dijumlahkan per periode; nominal rupiah dihitung
  * terpisah oleh LengkapiTukinAction bila master nominal jabatan tersedia.
  *
+ * Potongan cuti sakit dihitung terpisah lewat HitungPotonganCutiSakitAction
+ * dan digabungkan ke totalPersen sehingga nominal TUKIN otomatis ikut
+ * terpotong. Perhitungan TL/PSW tidak berubah.
+ *
  * Frasa "bila tidak mengganti waktu keterlambatan" dijalankan lewat
  * HitungPenggantianKeterlambatanAction: TL 0 bila pegawai memenuhi jendela
- * pulang pengganti pada hari yang sama. PSW1–PSW3 dihitung otomatis dari
+ * pulang penggantian pada hari yang sama. PSW1–PSW3 dihitung otomatis dari
  * `jam_keluar` terhadap `jam_pulang` shift; PSW4 langsung bila absen pulang
  * melewati batas akhir atau tanpa absen pulang setelah batas akhir
  * (HitungBatasAkhirPulangAction, issue #159).
@@ -48,6 +52,7 @@ class HitungPotonganTunjanganKinerjaAction
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly AmbilTingkatTunjanganAction $ambilTingkat,
         private readonly HitungHariTanpaPresensiAction $hariTanpaPresensi,
+        private readonly HitungPotonganCutiSakitAction $potonganCutiSakit,
     ) {}
 
     /**
@@ -74,6 +79,7 @@ class HitungPotonganTunjanganKinerjaAction
      *         persenPsw: float,
      *         persenTotal: float
      *     }>,
+     *     rincianCutiSakit: list<array<string, mixed>>,
      *     ringkasan: array{
      *         jumlahHari: int,
      *         jumlahTl1: int,
@@ -89,6 +95,8 @@ class HitungPotonganTunjanganKinerjaAction
      *         totalMenitPulangCepat: int,
      *         totalPersenTl: float,
      *         totalPersenPsw: float,
+     *         persenCutiSakit: float,
+     *         jumlahHariCutiSakit: int,
      *         totalPersen: float,
      *         persenTingkat: array<string, float>
      *     }
@@ -106,10 +114,13 @@ class HitungPotonganTunjanganKinerjaAction
             ->orderBy('tgl_presensi')
             ->get();
 
+        $cutiSakit = ($this->potonganCutiSakit)($pegawai, $mulai, $selesai);
+
         return $this->ringkas(
             $this->lengkapiHariTanpaPresensi($pegawai, $presensi, $mulai, $selesai),
             $mulai,
             $selesai,
+            $cutiSakit,
         );
     }
 
@@ -125,10 +136,13 @@ class HitungPotonganTunjanganKinerjaAction
         $mulai = CarbonImmutable::parse($mulai->format('Y-m-d'))->startOfDay();
         $selesai = CarbonImmutable::parse($selesai->format('Y-m-d'))->startOfDay();
 
+        $cutiSakit = ($this->potonganCutiSakit)($pegawai, $mulai, $selesai);
+
         return $this->ringkas(
             $this->lengkapiHariTanpaPresensi($pegawai, $presensi, $mulai, $selesai),
             $mulai,
             $selesai,
+            $cutiSakit,
         );
     }
 
@@ -193,51 +207,21 @@ class HitungPotonganTunjanganKinerjaAction
 
     /**
      * @param  Collection<int, Presensi>  $presensi
+     * @param  array{persen: float, rincian: list<array<string, mixed>>}  $cutiSakit
      * @return array{
      *     mulai: string,
      *     selesai: string,
-     *     baris: list<array{
-     *         tanggal: string,
-     *         hari: string,
-     *         jamMasuk: string|null,
-     *         jamKeluar: string|null,
-     *         shift: string,
-     *         menitTerlambat: int|null,
-     *         levelTl: string|null,
-     *         persenTl: float,
-     *         menitDiganti: int,
-     *         bisaDiganti: bool,
-     *         penggantianTerpenuhi: bool,
-     *         targetPulang: string|null,
-     *         batasPulang: string|null,
-     *         catatanPenggantian: string|null,
-     *         menitPulangCepat: int|null,
-     *         levelPsw: string|null,
-     *         persenPsw: float,
-     *         persenTotal: float
-     *     }>,
-     *     ringkasan: array{
-     *         jumlahHari: int,
-     *         jumlahTl1: int,
-     *         jumlahTl2: int,
-     *         jumlahTl3: int,
-     *         jumlahPsw1: int,
-     *         jumlahPsw2: int,
-     *         jumlahPsw3: int,
-     *         jumlahPsw4: int,
-     *         jumlahPenggantian: int,
-     *         totalMenitTerlambat: int,
-     *         totalMenitDiganti: int,
-     *         totalMenitPulangCepat: int,
-     *         totalPersenTl: float,
-     *         totalPersenPsw: float,
-     *         totalPersen: float,
-     *         persenTingkat: array<string, float>
-     *     }
+     *     baris: list<array<string, mixed>>,
+     *     rincianCutiSakit: list<array<string, mixed>>,
+     *     ringkasan: array<string, mixed>
      * }
      */
-    private function ringkas(Collection $presensi, CarbonImmutable $mulai, CarbonImmutable $selesai): array
-    {
+    private function ringkas(
+        Collection $presensi,
+        CarbonImmutable $mulai,
+        CarbonImmutable $selesai,
+        array $cutiSakit,
+    ): array {
         $baris = [];
         $jumlah = [
             'TL1' => 0,
@@ -281,11 +265,15 @@ class HitungPotonganTunjanganKinerjaAction
 
         $totalPersenTl = round(array_sum(array_column($baris, 'persenTl')), 2);
         $totalPersenPsw = round(array_sum(array_column($baris, 'persenPsw')), 2);
+        $persenCutiSakit = (float) ($cutiSakit['persen'] ?? 0.0);
+        $rincianCutiSakit = $cutiSakit['rincian'] ?? [];
+        $jumlahHariCutiSakit = array_sum(array_column($rincianCutiSakit, 'hari_dihitung'));
 
         return [
             'mulai' => $mulai->toDateString(),
             'selesai' => $selesai->toDateString(),
             'baris' => $baris,
+            'rincianCutiSakit' => $rincianCutiSakit,
             'ringkasan' => [
                 'jumlahHari' => count($baris),
                 'jumlahTl1' => $jumlah['TL1'],
@@ -301,7 +289,9 @@ class HitungPotonganTunjanganKinerjaAction
                 'totalMenitPulangCepat' => $totalMenitPulangCepat,
                 'totalPersenTl' => $totalPersenTl,
                 'totalPersenPsw' => $totalPersenPsw,
-                'totalPersen' => round($totalPersenTl + $totalPersenPsw, 2),
+                'persenCutiSakit' => $persenCutiSakit,
+                'jumlahHariCutiSakit' => (int) $jumlahHariCutiSakit,
+                'totalPersen' => round($totalPersenTl + $totalPersenPsw + $persenCutiSakit, 2),
                 'persenTingkat' => [
                     'TL1' => $this->persenUntuk('keterlambatan', 'TL1'),
                     'TL2' => $this->persenUntuk('keterlambatan', 'TL2'),
@@ -385,9 +375,6 @@ class HitungPotonganTunjanganKinerjaAction
         ];
     }
 
-    /**
-     * @return array{0: string|null, 1: int|null}
-     */
     /**
      * @param  array<string, mixed>|null  $penggantian
      * @return array{0: string|null, 1: int|null}
