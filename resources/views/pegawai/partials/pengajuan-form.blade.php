@@ -88,7 +88,10 @@
                 </option>
             @endforeach
         </select>
-        <p class="mt-1 text-xs text-gray-500">Wajib diisi bila jenis pengajuan Cuti. Pilih Cuti Sakit untuk pengajuan sakit.</p>
+        <p class="mt-1 text-xs text-gray-500">
+            Wajib diisi bila jenis pengajuan Cuti. Pilih Cuti Sakit untuk pengajuan sakit.
+            Izin memiliki kuota 2 hari per tahun dan tidak dapat dibawa ke tahun berikutnya.
+        </p>
 
         @if ($adaPegawai && $ringkasTahunan !== null)
             <p class="mt-1 text-xs text-gray-500">
