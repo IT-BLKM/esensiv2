@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Database\Factories\PegawaiFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,10 +30,53 @@ class Pegawai extends Model
         'nip',
         'nama',
         'jabatan',
+        'tmt',
         'kelompok',
         'foto',
         'no_hp',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'tmt' => 'date',
+        ];
+    }
+
+    /**
+     * Masa kerja sejak TMT sampai hari ini, dalam tahun dan bulan (#175).
+     * Null bila TMT belum diisi.
+     */
+    public function masaKerja(): ?string
+    {
+        $tmt = $this->getAttribute('tmt');
+
+        if (! $tmt instanceof Carbon) {
+            return null;
+        }
+
+        $hariIni = now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->startOfDay();
+
+        if ($tmt->gt($hariIni)) {
+            return 'belum dimulai';
+        }
+
+        $selisih = $tmt->diff($hariIni);
+        $bagian = [];
+
+        if ($selisih->y > 0) {
+            $bagian[] = $selisih->y.' tahun';
+        }
+
+        if ($selisih->m > 0) {
+            $bagian[] = $selisih->m.' bulan';
+        }
+
+        return $bagian === [] ? 'kurang dari 1 bulan' : implode(' ', $bagian);
+    }
 
     public function user(): BelongsTo
     {

@@ -23,7 +23,7 @@ use Throwable;
 class CreatePengajuanAction
 {
     /**
-     * @param  array{id_pegawai?: int|string|null, id_cuti?: int|string|null, tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, alasan_haji?: bool|string|null, rawat_inap?: bool|string|null, lampiran?: UploadedFile|null}  $data
+     * @param  array{id_pegawai?: int|string|null, id_cuti?: int|string|null, tanggal_mulai: string, tanggal_berakhir: string, jenis: string, keterangan: string, mode_dl?: string|null, rawat_inap?: bool|string|null, lampiran?: UploadedFile|null}  $data
      */
     public function __invoke(User $user, array $data, ?Pegawai $pegawai = null): Pengajuan
     {
@@ -40,9 +40,8 @@ class CreatePengajuanAction
             throw new AuthorizationException('Tidak boleh membuat pengajuan untuk pegawai lain.');
         }
 
-        // Penanda haji hanya dipakai untuk validasi kelayakan C04, bukan kolom DB.
         // id_pegawai hanya penentu subjek dari form admin, bukan kolom pengajuan.
-        unset($data['alasan_haji'], $data['id_pegawai']);
+        unset($data['id_pegawai']);
 
         // Rawat inap hanya bermakna untuk Cuti Sakit (C05).
         $data['rawat_inap'] = $this->rawatInap($data);

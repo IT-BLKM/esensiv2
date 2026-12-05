@@ -1,7 +1,7 @@
 /*
  * Form pengajuan (#36): tampilkan hanya field yang relevan.
  *
- * - Cuti     : jenis cuti + penanda haji (C04) / rawat inap (C05).
+ * - Cuti     : jenis cuti + peringatan syarat C03/C04 (#174, #175) / rawat inap (C05).
  * - Dinas Luar: mode penuh/setengah.
  * - Sakit    : hanya untuk data lama, tidak butuh jenis cuti maupun mode DL.
  *
@@ -12,8 +12,7 @@ const blokJenisCuti = document.getElementById('blok-jenis-cuti');
 const idCuti = document.getElementById('id_cuti');
 const blokModeDl = document.getElementById('blok-mode-dl');
 const modeDl = document.getElementById('mode_dl');
-const blokAlasanHaji = document.getElementById('blok-alasan-haji');
-const alasanHaji = document.getElementById('alasan_haji');
+const blokCutiBesar = document.getElementById('blok-cuti-besar');
 const blokAlasanPenting = document.getElementById('blok-alasan-penting');
 const blokRawatInap = document.getElementById('blok-rawat-inap');
 const rawatInap = document.getElementById('rawat_inap');
@@ -45,18 +44,10 @@ if (jenis) {
             }
         }
 
-        const cutiBesar = idCuti?.selectedOptions?.[0]?.dataset.kode === 'C04';
-        const tampilkanHaji = pilihCuti && cutiBesar;
+        const cutiBesar = pilihCuti && idCuti?.selectedOptions?.[0]?.dataset.kode === 'C04';
 
-        blokAlasanHaji?.classList.toggle('hidden', !tampilkanHaji);
-
-        if (alasanHaji) {
-            alasanHaji.disabled = !tampilkanHaji;
-
-            if (!tampilkanHaji) {
-                alasanHaji.checked = false;
-            }
-        }
+        // Peringatan syarat masa kerja 5 tahun untuk C04 (#175).
+        blokCutiBesar?.classList.toggle('hidden', !cutiBesar);
 
         // Peringatan pemotongan Cuti Tahunan untuk C03 (#174).
         const alasanPenting = pilihCuti && idCuti?.selectedOptions?.[0]?.dataset.kode === 'C03';

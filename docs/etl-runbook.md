@@ -51,7 +51,7 @@
 | C01 | Cuti Tahunan | 12 | 12 | 6 | legacy lama `jml_hari=24` = batas 18/24 Pasal 313, bukan hak tahunan |
 | C02 | Cuti Bersalin | 90 | 90 | 0 | |
 | C03 | Cuti Alasan Penting | 30 | 30 | 0 | keputusan #7 menurunkan dari `null` |
-| C04 | Cuti Besar | 90 | 90 | 0 | syarat 5 tahun via query, bukan kolom |
+| C04 | Cuti Besar | 90 | 90 | 0 | syarat masa kerja 5 tahun dari kolom `pegawai.tmt` (#175) |
 
 **user** (1 per pegawai, dibuat baru):
 - `email` = `{nip}@presensi.test` (TLD `.test` cadangan, tidak bisa dikirim — login utama via NIP, lihat issue #18)

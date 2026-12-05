@@ -61,7 +61,6 @@ class StorePengajuanRequest extends FormRequest
             'tanggal_mulai' => ['required', 'date_format:Y-m-d'],
             'tanggal_berakhir' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_mulai'],
             'keterangan' => ['required', 'string', 'max:255'],
-            'alasan_haji' => ['nullable', 'boolean'],
             'rawat_inap' => ['nullable', 'boolean'],
             'lampiran' => [
                 'nullable',
@@ -100,7 +99,6 @@ class StorePengajuanRequest extends FormRequest
             'keterangan.required' => 'Keterangan wajib diisi.',
             'keterangan.string' => 'Keterangan harus berupa teks.',
             'keterangan.max' => 'Keterangan maksimal 255 karakter.',
-            'alasan_haji.boolean' => 'Penanda alasan haji tidak valid.',
             'rawat_inap.boolean' => 'Penanda rawat inap tidak valid.',
             'lampiran.required' => 'Lampiran wajib diunggah untuk cuti sakit lebih dari 3 hari kerja dan cuti alasan penting.',
             'lampiran.file' => 'Lampiran harus berupa berkas.',
@@ -191,18 +189,7 @@ class StorePengajuanRequest extends FormRequest
                 return;
             }
 
-            $alasanHaji = $this->boolean('alasan_haji');
-
-            if ($alasanHaji && $cuti->kode !== Cuti::KODE_BESAR) {
-                $validator->errors()->add(
-                    'alasan_haji',
-                    'Penanda alasan haji hanya berlaku untuk Cuti Besar.'
-                );
-
-                return;
-            }
-
-            $hasil = ($this->hitungSisaCuti)($pegawai, $cuti, $mulai->year, $alasanHaji);
+            $hasil = ($this->hitungSisaCuti)($pegawai, $cuti, $mulai->year, $mulai);
 
             if ($hasil['memenuhiSyarat'] === false) {
                 $validator->errors()->add(

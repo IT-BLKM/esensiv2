@@ -229,15 +229,8 @@ test('rejects a range that collides with an approved pengajuan', function () {
         ->assertJsonValidationErrors('tanggal_mulai');
 });
 
-test('rejects cuti besar when it was taken within five years', function () {
-    Pengajuan::factory()->create([
-        'id_pegawai' => $this->pegawai->id,
-        'id_cuti' => $this->cutiBesar->id,
-        'tanggal_mulai' => '2023-03-01',
-        'tanggal_berakhir' => '2023-06-01',
-        'jenis' => 'cuti',
-        'status' => 'approved',
-    ]);
+test('rejects cuti besar when the service length is under five years at the start date', function () {
+    $this->pegawai->update(['tmt' => '2022-01-01']);
 
     $this->postJson('/test/validasi-pengajuan', ($this->payload)([
         'id_cuti' => $this->cutiBesar->id,
@@ -246,27 +239,42 @@ test('rejects cuti besar when it was taken within five years', function () {
         ->assertJsonValidationErrors('id_cuti');
 });
 
-test('accepts cuti besar with the haji flag', function () {
-    Pengajuan::factory()->create([
-        'id_pegawai' => $this->pegawai->id,
-        'id_cuti' => $this->cutiBesar->id,
-        'tanggal_mulai' => '2023-03-01',
-        'tanggal_berakhir' => '2023-06-01',
-        'jenis' => 'cuti',
-        'status' => 'approved',
-    ]);
+test('rejects cuti besar when the TMT is empty', function () {
+    $this->pegawai->update(['tmt' => null]);
 
     $this->postJson('/test/validasi-pengajuan', ($this->payload)([
         'id_cuti' => $this->cutiBesar->id,
-        'alasan_haji' => '1',
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('id_cuti');
+});
+
+test('accepts cuti besar when the service length reaches five years on the start date', function () {
+    $this->pegawai->update(['tmt' => '2021-11-20']);
+
+    $this->postJson('/test/validasi-pengajuan', ($this->payload)([
+        'id_cuti' => $this->cutiBesar->id,
     ]))
         ->assertCreated();
 });
 
-test('rejects the haji flag outside cuti besar', function () {
+test('measures the five years against the start date instead of today', function () {
+    // TMT belum genap 5 tahun pada hari ini (20/11/2026), tetapi genap pada
+    // 25/11/2026 sehingga pengajuan yang dimulai setelah tanggal itu diterima.
+    $this->pegawai->update(['tmt' => '2021-11-25']);
+
     $this->postJson('/test/validasi-pengajuan', ($this->payload)([
-        'alasan_haji' => '1',
+        'id_cuti' => $this->cutiBesar->id,
+        'tanggal_mulai' => '2026-11-24',
+        'tanggal_berakhir' => '2026-11-24',
     ]))
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('alasan_haji');
+        ->assertJsonValidationErrors('id_cuti');
+
+    $this->postJson('/test/validasi-pengajuan', ($this->payload)([
+        'id_cuti' => $this->cutiBesar->id,
+        'tanggal_mulai' => '2026-11-25',
+        'tanggal_berakhir' => '2026-11-25',
+    ]))
+        ->assertCreated();
 });
