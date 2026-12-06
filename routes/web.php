@@ -38,7 +38,7 @@ use App\Http\Controllers\PresensiFotoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return view('login');
+    return redirect('login');
 });
 
 Route::middleware('auth')->group(function () {
