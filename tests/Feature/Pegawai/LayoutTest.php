@@ -108,7 +108,7 @@ it('sends an admin to the admin dashboard with a warning', function () {
 
     $this->actingAs($admin)->get(route('pengajuan.index'))
         ->assertRedirect('/admin/dashboard')
-        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai.');
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai atau ketua.');
 });
 
 it('shows flashed session messages above the content', function () {

@@ -3,18 +3,34 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Laporan\RekapKehadiranAction;
+use App\Actions\Pengajuan\CariPengajuanAdminAction;
 use App\Http\Controllers\Controller;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
     /**
      * Dashboard admin memakai RekapKehadiranAction yang sama dengan halaman
      * rekap agar angka keterlambatan tidak berbeda (issue #44).
+     *
+     * Dashboard ketua (#177) berisi daftar pengajuan yang menunggu
+     * keputusan; detail dan aksi setujui/tolak ada di halaman tinjau.
      */
-    public function __invoke(RekapKehadiranAction $rekap): View
-    {
+    public function __invoke(
+        Request $request,
+        RekapKehadiranAction $rekap,
+        CariPengajuanAdminAction $cari,
+    ): View {
+        $user = $request->user();
+
+        if ($user !== null && $user->role === 'ketua') {
+            return view('admin.dashboard-ketua', [
+                'pengajuanMenunggu' => $cari($user, 'pending'),
+            ]);
+        }
+
         $sekarang = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'));
         $bulanan = $rekap->semuaBulanan($sekarang->year, $sekarang->month);
         $tahunan = $rekap->semuaTahunan($sekarang->year);

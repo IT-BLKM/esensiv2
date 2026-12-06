@@ -29,7 +29,9 @@ class CancelApprovalPengajuanAction
      */
     public function __invoke(User $admin, Pengajuan $pengajuan): array
     {
-        Gate::forUser($admin)->authorize('decide', $pengajuan);
+        // Khusus admin (#177): ketua hanya boleh setujui/tolak, tidak
+        // membongkar keputusan yang sudah diambil.
+        Gate::forUser($admin)->authorize('batalkan', $pengajuan);
 
         return DB::transaction(function () use ($pengajuan): array {
             $terkunci = Pengajuan::query()

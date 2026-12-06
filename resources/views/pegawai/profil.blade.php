@@ -19,7 +19,11 @@
                     <dt class="text-gray-600">Peran</dt>
                     <dd>
                         <x-badge variant="brand">
-                            {{ auth()->user()?->role === 'admin' ? 'Administrator' : 'Pegawai' }}
+                            {{ match (auth()->user()?->role) {
+                                'admin' => 'Administrator',
+                                'ketua' => 'Ketua',
+                                default => 'Pegawai',
+                            } }}
                         </x-badge>
                     </dd>
                 </div>

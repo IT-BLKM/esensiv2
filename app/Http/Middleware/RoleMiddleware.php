@@ -12,9 +12,13 @@ class RoleMiddleware
     /**
      * Handle an incoming request.
      *
+     * Menerima satu atau beberapa role dipisah koma, mis. `role:admin,ketua`
+     * (#177): route panel persetujuan dibuka untuk admin dan ketua, sedangkan
+     * route master data tetap `role:admin` saja.
+     *
      * @param  Closure(Request): Response  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user('web');
 
@@ -22,9 +26,9 @@ class RoleMiddleware
             return redirect()->to(Route::has('login') ? route('login') : '/login');
         }
 
-        if ($user->role !== $role) {
+        if (! in_array($user->role, $roles, true)) {
             return redirect()->to($this->dashboardPathFor($user->role))
-                ->with('warning', "Halaman ini hanya untuk akun {$role}.");
+                ->with('warning', 'Halaman ini hanya untuk akun '.implode(' atau ', $roles).'.');
         }
 
         return $next($request);
@@ -32,6 +36,6 @@ class RoleMiddleware
 
     private function dashboardPathFor(string $role): string
     {
-        return $role === 'admin' ? '/admin/dashboard' : '/dashboard';
+        return in_array($role, ['admin', 'ketua'], true) ? '/admin/dashboard' : '/dashboard';
     }
 }

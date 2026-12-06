@@ -14,7 +14,8 @@ class DatabaseSeeder extends Seeder
      *
      * Akun (password semuanya "password"):
      * - admin@esensi.test
-     * - pegawai@esensi.test ... pegawai50@esensi.test
+     * - pegawai@esensi.test ... pegawai49@esensi.test
+     * - pegawai50@esensi.test (ketua, tertaut ke pegawai)
      * - tanpa-pegawai@esensi.test
      *
      * AktivitasSeeder membuat skenario demo utama lebih dulu; RiwayatPresensiSeeder

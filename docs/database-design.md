@@ -12,7 +12,7 @@
 | 2 | `presensi` unique dibalik jadi **`(tgl_presensi, id_pegawai)`** | Satu index melayani monitoring per tanggal & cek dobel per pegawai |
 | 3 | `foto_*` & `koordinat_*` di presensi → **nullable** | Baris cuti/sakit/dl dibuat otomatis saat approve — tanpa foto & koordinat |
 | 4 | `cuti.tabungan_cuti` → **`maks_bawa`** + tabel baru **`saldo_cuti`** | Tabungan = saldo per pegawai per tahun asal (jendela 2 tahun), bukan aturan di tabel master |
-| 5 | `pengajuan.disetujui_oleh` → FK **`user.id`** (bukan pegawai) | Approver = admin (role admin) yang belum tentu punya baris pegawai |
+| 5 | `pengajuan.disetujui_oleh` → FK **`user.id`** (bukan pegawai) | Approver = user role `admin`/`ketua` — admin tidak tentu punya baris pegawai, ketua justru wajib (#177) |
 | 6 | `user` + kolom **`nama`** | Nama tampilan untuk admin non-pegawai |
 | 7 | `CHECK` constraint di `pengajuan` | Menjamin `jenis='cuti'` ⇔ `id_cuti` terisi di level database |
 | 8 | Timestamps di tabel master | Konsistensi & audit |
@@ -34,7 +34,7 @@ id               primary key
 nama             varchar(255)                      ← tampilan admin
 email            varchar(255) unique
 password         varchar(255)
-role             enum('pegawai','admin')
+role             enum('pegawai','admin','ketua')   ← ketua = pegawai + hak putus pengajuan (#177)
 remember_token   varchar(100) nullable
 created_at       datetime
 updated_at       datetime
@@ -272,3 +272,4 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
 15. **TUKIN — nominal & koreksi:** `tukin_nominal` menyimpan nominal dasar per **jabatan** dan bersifat opsional. Bila diisi, potongan rupiah = `nominal × totalPersenAkhir / 100`; bila kosong, laporan hanya menampilkan persentase. `tukin_koreksi` menambah/mengurangi persentase dengan alasan, pembuat, dan waktu; koreksi tidak dihapus, pembatalan dilakukan dengan koreksi bernilai berlawanan. Total akhir = TL + PSW + koreksi.
 16. **TUKIN — kunci periode:** `tukin_periode` menyimpan status kunci per bulan. Saat terkunci, presensi baru, approval, dan pembatalan approval yang menyentuh bulan tersebut ditolak; koreksi TUKIN tetap diizinkan karena ber-audit. Admin dapat membuka kunci dari halaman TUKIN.
 17. **Keluaran TUKIN:** rekap semua pegawai, rincian per tanggal, rekap per departemen, tren 12 bulan, slip/berita acara per pegawai (PDF), serta ekspor PDF/Excel A4 portrait dengan header Kemenkes. Halaman TUKIN pegawai hanya menampilkan data milik sendiri.
+18. **Role Ketua (#177):** `user.role` bertambah nilai `ketua` — pegawai yang berhak **menyetujui/menolak** pengajuan semua pegawai. Ketua wajib tertaut ke baris `pegawai` (dijamin command `ketua:aktifkan {email}`; `PengajuanPolicy` menolak ketua tanpa pegawai). Route panel persetujuan memakai `role:admin,ketua` (dashboard + daftar/detail/lampiran/approve/reject), route master data tetap `role:admin`, dan halaman pegawai diperluas `role:pegawai,ketua`. Yang tetap khusus admin: buat pengajuan, batalkan persetujuan, dan penangguhan. `disetujui_oleh` menampilkan nama ketua di histori pengajuan.

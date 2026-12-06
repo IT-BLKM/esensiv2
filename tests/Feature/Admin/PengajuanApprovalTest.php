@@ -417,7 +417,7 @@ it('protects the admin panel from guests and pegawai', function () {
 
     $this->actingAs($pegawaiUser)->get(route('admin.pengajuan.index'))
         ->assertRedirect('/dashboard')
-        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun admin.');
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun admin atau ketua.');
 });
 
 it('rejects malformed admin filters', function () {

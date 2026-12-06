@@ -53,3 +53,35 @@ it('denies data access to a user without a pegawai record', function () {
         ->and(Gate::forUser($user)->denies('create', Pengajuan::class))->toBeTrue()
         ->and(Gate::forUser($user)->denies('view', $pengajuan))->toBeTrue();
 });
+
+it('allows a ketua linked to a pegawai to view and decide every pengajuan', function () {
+    [$ketua] = pegawaiUntukPengajuanPolicy('ketua');
+    [, $pemilik] = pegawaiUntukPengajuanPolicy();
+    $pengajuan = Pengajuan::factory()->create(['id_pegawai' => $pemilik->id]);
+
+    expect(Gate::forUser($ketua)->allows('viewAny', Pengajuan::class))->toBeTrue()
+        ->and(Gate::forUser($ketua)->allows('view', $pengajuan))->toBeTrue()
+        ->and(Gate::forUser($ketua)->allows('decide', $pengajuan))->toBeTrue()
+        ->and(Gate::forUser($ketua)->allows('update', $pengajuan))->toBeFalse()
+        ->and(Gate::forUser($ketua)->allows('delete', $pengajuan))->toBeFalse()
+        ->and(Gate::forUser($ketua)->allows('batalkan', $pengajuan))->toBeFalse()
+        ->and(Gate::forUser($ketua)->allows('tangguhkan', $pengajuan))->toBeFalse();
+});
+
+it('denies a ketua without a pegawai record the pengajuan panel and decisions', function () {
+    $ketua = User::factory()->ketua()->create();
+    $pengajuan = Pengajuan::factory()->create();
+
+    expect(Gate::forUser($ketua)->denies('viewAny', Pengajuan::class))->toBeTrue()
+        ->and(Gate::forUser($ketua)->denies('view', $pengajuan))->toBeTrue()
+        ->and(Gate::forUser($ketua)->denies('decide', $pengajuan))->toBeTrue();
+});
+
+it('denies a pegawai every pengajuan decision', function () {
+    [$pegawai] = pegawaiUntukPengajuanPolicy();
+    $pengajuan = Pengajuan::factory()->create();
+
+    expect(Gate::forUser($pegawai)->denies('decide', $pengajuan))->toBeTrue()
+        ->and(Gate::forUser($pegawai)->denies('batalkan', $pengajuan))->toBeTrue()
+        ->and(Gate::forUser($pegawai)->denies('tangguhkan', $pengajuan))->toBeTrue();
+});

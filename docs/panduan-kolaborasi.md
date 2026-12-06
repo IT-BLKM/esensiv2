@@ -378,7 +378,7 @@ Route::middleware('auth')->group(function () {
 });
 ```
 
-- **Satu prefix per peran:** `/admin/*` untuk `role:admin`, sisanya untuk pegawai.
+- **Satu prefix per peran:** `/admin/*` untuk `role:admin` — panel persetujuan (dashboard + pengajuan) di dalamnya juga terbuka untuk `role:ketua` (#177), sisanya untuk pegawai dan juga menerima `ketua`.
 - **Nama route berangkai:** `admin.pegawai.index`, `admin.pegawai.update`, dst.
 - **Jangan menulis 60 route sekaligus.** Ikuti urutan issue kecil: **#18 (login) → #19 (middleware role) → #20 (throttle) → #21 (password)** — tiap langkah mengunci bentuk route berikutnya.
 

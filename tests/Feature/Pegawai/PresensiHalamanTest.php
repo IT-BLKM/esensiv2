@@ -247,7 +247,7 @@ it('protects the attendance endpoint from guests and admins', function () {
 
     $this->actingAs($admin)->post(route('presensi.store'))
         ->assertRedirect('/admin/dashboard')
-        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai.');
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai atau ketua.');
 });
 
 function dlHalamanPresensi(Pegawai $pegawai, string $mode = 'setengah'): Pengajuan
