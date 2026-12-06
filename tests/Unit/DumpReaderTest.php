@@ -70,6 +70,66 @@ test('mengembalikan array kosong untuk file tanpa statement INSERT', function ()
     expect($hasil)->toBe([]);
 });
 
+test('tidak salah menerjemahkan backslash ganda diikuti n atau r', function () {
+    $sql = <<<'SQL'
+INSERT INTO `x` (`jalur`, `baris`) VALUES ('C:\\new', 'baris\\nbaru');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $hasil = (new DumpReader)->read($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($hasil['x'][0]['jalur'])->toBe('C:\\new')
+        ->and($hasil['x'][0]['baris'])->toBe('baris\\nbaru');
+});
+
+test('melempar error bila tuple rusak, bukan diam-diam membuang sisa statement', function () {
+    $path = tulisDumpLama("INSERT INTO `x` (`a`, `b`) VALUES (1);\nINSERT INTO `x` (`a`) VALUES (2);");
+
+    try {
+        expect(fn () => (new DumpReader)->read($path))->toThrow(RuntimeException::class, 'tuple rusak');
+    } finally {
+        unlink($path);
+    }
+});
+
+test('teks INSERT INTO di dalam string tidak dibaca sebagai statement palsu', function () {
+    $sql = <<<'SQL'
+INSERT INTO `asli` (`ket`) VALUES ('teks INSERT INTO `palsu` (a) VALUES (1); akhir');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $hasil = (new DumpReader)->read($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($hasil)->toHaveKey('asli')
+        ->and($hasil)->not->toHaveKey('palsu')
+        ->and($hasil['asli'][0]['ket'])->toBe('teks INSERT INTO `palsu` (a) VALUES (1); akhir');
+});
+
+test('literal angka ber-nol depan dipertahankan sebagai string', function () {
+    $sql = <<<'SQL'
+INSERT INTO `x` (`nip`, `id`, `nol`) VALUES (0110804128222702, 12, 0);
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $hasil = (new DumpReader)->read($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($hasil['x'][0]['nip'])->toBe('0110804128222702')
+        ->and($hasil['x'][0]['id'])->toBe(12)
+        ->and($hasil['x'][0]['nol'])->toBe(0);
+});
+
 test('melempar RuntimeException untuk file yang tidak terbaca', function () {
     expect(fn () => (new DumpReader)->read('/lokasi/tidak/ada.sql'))
         ->toThrow(RuntimeException::class);

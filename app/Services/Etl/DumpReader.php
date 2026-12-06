@@ -30,26 +30,22 @@ class DumpReader
         }
 
         $tables = [];
+        $offset = 0;
+        $pola = '/INSERT INTO `([^`]+)`\s*\(([^)]*)\)\s*VALUES\s*/i';
 
-        $ditemukan = preg_match_all(
-            '/INSERT INTO `([^`]+)`\s*\(([^)]*)\)\s*VALUES\s*/i',
-            $sql,
-            $matches,
-            PREG_OFFSET_CAPTURE
-        );
-
-        if ($ditemukan === false || $ditemukan === 0) {
-            return $tables;
-        }
-
-        foreach ($matches[0] as $index => $keseluruhan) {
-            $tabel = $matches[1][$index][0];
+        /*
+         * Statement dibaca berurutan: satu INSERT diparse sampai selesai sebelum
+         * mencari INSERT berikutnya, sehingga teks "INSERT INTO ..." di dalam
+         * nilai string tidak pernah dianggap statement palsu.
+         */
+        while (preg_match($pola, $sql, $cocok, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $tabel = $cocok[1][0];
             $kolom = array_map(
                 static fn (string $nama): string => trim($nama, " `\t\n\r"),
-                explode(',', $matches[2][$index][0])
+                explode(',', $cocok[2][0])
             );
-            $mulai = $keseluruhan[1] + strlen($keseluruhan[0]);
-            $baris = $this->parseTuple($sql, $mulai, $kolom);
+            $mulai = $cocok[0][1] + strlen($cocok[0][0]);
+            [$baris, $offset] = $this->parseTuple($sql, $mulai, $kolom);
             $tables[$tabel] = array_merge($tables[$tabel] ?? [], $baris);
         }
 
@@ -60,7 +56,7 @@ class DumpReader
      * Parse daftar tuple `(v1, v2, ...), (...)` mulai dari $mulai sampai akhir statement.
      *
      * @param  list<string>  $kolom
-     * @return list<array<string, string|int|null>>
+     * @return array{0: list<array<string, string|int|null>>, 1: int posisi akhir statement}
      */
     private function parseTuple(string $sql, int $mulai, array $kolom): array
     {
@@ -134,7 +130,10 @@ class DumpReader
             }
 
             if (! $tertutup || count($nilai) !== count($kolom)) {
-                break; // tuple rusak atau jumlah kolom tidak cocok — hentikan pembacaan statement ini
+                // Jangan diam-diam membuang sisa statement: data hilang tanpa jejak.
+                throw new RuntimeException(
+                    "Dump tidak valid: tuple rusak atau jumlah kolom tidak cocok pada offset {$i}."
+                );
             }
 
             $baris = [];
@@ -144,7 +143,7 @@ class DumpReader
             $hasil[] = $baris;
         }
 
-        return $hasil;
+        return [$hasil, $i];
     }
 
     /**
@@ -159,17 +158,42 @@ class DumpReader
         }
 
         if (strlen($mentah) >= 2 && $mentah[0] === "'" && str_ends_with($mentah, "'")) {
-            return str_replace(
-                ['\\\\', "\\'", '\\n', '\\r', '\\0', '\\Z', '\\"'],
-                ['\\', "'", "\n", "\r", "\0", chr(26), '"'],
-                substr($mentah, 1, -1)
-            );
+            return $this->unescape(substr($mentah, 1, -1));
         }
 
         if (preg_match('/^-?\d+$/', $mentah) === 1) {
-            return (int) $mentah;
+            // Nol depan adalah bagian identitas (mis. NIP) — jangan diubah jadi int.
+            return preg_match('/^-?0\d/', $mentah) === 1 ? $mentah : (int) $mentah;
         }
 
         return $mentah;
+    }
+
+    /**
+     * Terjemahkan escape string MySQL sekali jalan.
+     *
+     * Sengaja bukan str_replace berantai: untuk nilai `C:\\new`, mengganti `\\\\`
+     * lebih dulu lalu `\\n` akan menghasilkan newline yang salah.
+     */
+    private function unescape(string $isi): string
+    {
+        $hasil = preg_replace_callback(
+            '/\\\\(.)/s',
+            static fn (array $cocok): string => match ($cocok[1]) {
+                '0' => "\0",
+                'b' => "\x08",
+                'n' => "\n",
+                'r' => "\r",
+                't' => "\t",
+                'Z' => chr(26),
+                '\\' => '\\',
+                "'" => "'",
+                '"' => '"',
+                default => $cocok[1],
+            },
+            $isi
+        );
+
+        return $hasil ?? $isi;
     }
 }
