@@ -1,7 +1,7 @@
 # Rancangan Database Final — presensigps (rewrite: esensiv2)
 
 > Sumber kebenaran untuk pembuatan migration. Disahkan setelah review desain (2026).
-> **Diperbarui 26 Nov 2026** setelah modul hari libur, TUKIN, dan konfigurasi lokasi.
+> **Diperbarui 6 Des 2026** setelah WFH bergilir, role ketua, cuti sakit/izin, penangguhan, dan persiapan impor data lama.
 > Database: MariaDB/MySQL · Laravel 13 · PHP 8.5.
 
 ## Perubahan dari rancangan awal
@@ -22,6 +22,10 @@
 | 12 | Tabel **`penggantian_keterlambatan`** | Snapshot audit penggantian TL (target pulang, batas, menit, terpenuhi) |
 | 13 | Tabel TUKIN: **`tukin_nominal`, `tukin_periode`, `tukin_koreksi`, `tunjangan_tingkat`** | Rekap TUKIN: nominal per jabatan opsional, kunci periode payroll, koreksi ber-audit, aturan TL/PSW dapat diedit admin |
 | 14 | Tabel **`password_reset_log`** | Audit reset password pegawai oleh admin |
+| 15 | `pegawai` + **`tmt`** (#175) & **`kelompok`** (#187) | Syarat masa kerja cuti besar; kelompok WFH bergilir A/B |
+| 16 | `jam_kerja` + **`wfh`**; `pengaturan` + kunci WFH (#160/#169) | Shift WFH boleh absen di luar radius; rolling mingguan diatur admin |
+| 17 | `pengajuan` + **`rawat_inap`** (#171/#173) & **`id_pengajuan_induk`** (#174) | Penanda rawat inap; jejak potongan C01 akibat C03 melebihi batas |
+| 18 | `saldo_cuti.ditangguhkan`, `pengajuan.ditangguhkan_pada/alasan_tangguh`, status **`ditangguhkan`** (#176); `user.role` + **`ketua`** (#177) | Penangguhan cuti tahunan dibawa penuh; ketua berhak memutus pengajuan |
 
 ---
 
@@ -47,6 +51,8 @@ id_dept          → departemen.id
 nip              varchar(18) unique                 (business key & login NIP)
 nama             varchar(255)
 jabatan          varchar(255)
+tmt              date nullable                      -- tanggal mulai tugas; syarat cuti besar 5 tahun (#175)
+kelompok         char(1) nullable                   -- kelompok WFH bergilir 'A'/'B' (#187)
 foto             varchar(255) nullable
 no_hp            varchar(15)
 created_at       datetime
@@ -83,6 +89,9 @@ kuota            int nullable      -- hak per tahun; alasan penting = null
 maks_bawa        int               -- sisa maks yang ditabung per tahun (tahunan=6, lainnya=0)
 created_at       datetime
 updated_at       datetime
+-- master saat ini: C01 Tahunan 12/12/6 · C02 Bersalin 90/90/0 · C03 Alasan Penting 5/null/0
+--                   C04 Besar 90/90/0 · C05 Sakit null/null/0 · C06 Izin 2/2/0
+-- format: maks_hari/kuota/maks_bawa
 
 saldo_cuti (TABUNGAN per tahun asal — jendela 2 tahun)
 -----
@@ -101,9 +110,11 @@ pengajuan
 id               primary key
 id_pegawai       → pegawai.id
 id_cuti          → cuti.id nullable                -- wajib terisi saat jenis='cuti' (lihat CHECK)
+id_pengajuan_induk → pengajuan.id nullable            -- potongan C01 dari pengajuan C03 (#174)
 tanggal_mulai    date
 tanggal_berakhir date
 jenis            enum('cuti','sakit','dl')
+rawat_inap       boolean default false               -- penanda cuti sakit rawat inap (#171/#173)
 mode_dl          enum('full','setengah') nullable   -- NULL lama = full
 keterangan       varchar(255)
 lampiran         varchar(255) nullable             -- wajib diisi via validasi utk sakit & alasan penting
@@ -175,7 +186,8 @@ updated_at       datetime
 pengaturan (key-value; nilai menang atas config/.env)
 -----
 id               primary key
-kunci            varchar(255) UNIQUE   -- lokasi_latitude, lokasi_longitude, lokasi_radius
+kunci            varchar(255) UNIQUE   -- lokasi_latitude, lokasi_longitude, lokasi_radius,
+                                        -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan
 nilai            text nullable
 created_at       datetime
 updated_at       datetime
@@ -261,7 +273,7 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
    - **Rollover tabungan (otomatis 1 Januari pukul 00.05):** `saldo(tahun_sumber=Y-1) = min(sisa kuota tahun Y-1, maks_bawa)` — diturunkan dari `kuota − jumlah baris presensi cuti tahunan tahun Y-1 − hari ditangguhkan tahun Y-1`.
    - Tabungan `tahun_sumber ≤ Y-2` hangus **otomatis** lewat filter query `tahun_sumber >= Y-2` — tidak perlu proses hapus.
    - Implementasi: command `cuti:rollover-tahunan` (idempotent) + `Schedule::command(...)->yearlyOn(1, 1, '00:05')`. Command yang sama juga dipanggil **lazily** dari `HitungSisaCutiAction` bila rollover tahun sebelumnya belum jalan (jaring pengaman bila cron mati saat 1 Januari).
-7. **Bersalin diambil tahun Y** → tabungan tahun Y tidak dibuat dan sisa tahunan tahun Y = 0 (hangus). **Besar:** syarat masa kerja 5 tahun sejak TMT pegawai (#175). **Alasan Penting:** `kuota = null`, tidak menyentuh `saldo_cuti`.
+7. **Bersalin diambil tahun Y** → tabungan tahun Y tidak dibuat dan sisa tahunan tahun Y = 0 (hangus). **Besar:** syarat masa kerja 5 tahun sejak TMT pegawai (#175). **Alasan Penting (C03):** `kuota = null`, maks 5 hari per pengajuan; kelebihan hari dipotong dari C01 lewat pengajuan potongan bertaut `id_pengajuan_induk` (#174). **Sakit (C05):** tanpa kuota tahunan. **Izin (C06):** kuota 2 hari per tahun.
 8. **Penangguhan Cuti Tahunan (admin, #176):** pengajuan C01 induk berstatus `approved` dapat diubah ke `ditangguhkan` (alasan wajib) selama periode belum lewat dan TUKIN belum terkunci. Baris presensi dihapus; hari kerjanya dicatat ke `saldo_cuti(ditangguhkan=true)` tahun asal — dibawa **penuh** ke tahun depan tanpa batas `maks_bawa`, sehingga `tersedia(Y+1) = 12 + saldo biasa + saldo ditangguhkan`. Sisa kuota + rollover tahun asal ikut dikurangi (dihitung sebagai pemakaian) supaya tidak dobel. Pengembalian ke `approved` membatalkan penangguhan: presensi dibuat ulang (bila tidak ada bentrok) dan baris ditangguhkan dihitung ulang — angka selalu diturunkan ulang dari pengajuan, bukan akumulasi.
 9. **Semua hitungan cuti diturunkan** dari baris presensi (hari kerja) + `saldo_cuti` — tidak ada angka yang disimpan di dua tempat.
 10. **Presensi in/out:** cek radius server-side (Haversine vs `config/presensi.php`), foto base64 → file privat, `UNIQUE(tgl_presensi, id_pegawai)` + transaksi anti race.
@@ -273,3 +285,5 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
 16. **TUKIN — kunci periode:** `tukin_periode` menyimpan status kunci per bulan. Saat terkunci, presensi baru, approval, dan pembatalan approval yang menyentuh bulan tersebut ditolak; koreksi TUKIN tetap diizinkan karena ber-audit. Admin dapat membuka kunci dari halaman TUKIN.
 17. **Keluaran TUKIN:** rekap semua pegawai, rincian per tanggal, rekap per departemen, tren 12 bulan, slip/berita acara per pegawai (PDF), serta ekspor PDF/Excel A4 portrait dengan header Kemenkes. Halaman TUKIN pegawai hanya menampilkan data milik sendiri.
 18. **Role Ketua (#177):** `user.role` bertambah nilai `ketua` — pegawai yang berhak **menyetujui/menolak** pengajuan semua pegawai. Ketua wajib tertaut ke baris `pegawai` (dijamin command `ketua:aktifkan {email}`; `PengajuanPolicy` menolak ketua tanpa pegawai). Route panel persetujuan memakai `role:admin,ketua` (dashboard + daftar/detail/lampiran/approve/reject), route master data tetap `role:admin`, dan halaman pegawai diperluas `role:pegawai,ketua`. Yang tetap khusus admin: buat pengajuan, batalkan persetujuan, dan penangguhan. `disetujui_oleh` menampilkan nama ketua di histori pengajuan.
+19. **WFH bergilir (#160/#169/#187):** `jam_kerja.wfh` menandai shift yang boleh absen di luar radius kantor. Bila `pengaturan.wfh_aktif = 1` dan `wfh_minggu_acuan` terisi, pegawai ber-`kelompok` A/B bergilir mingguan memakai shift `JWFH` atau `JK02` (kantor); shift yang diabaikan (mis. `JK03` akhir pekan) tidak ditimpa. `wfh_kelompok_acuan` menentukan kelompok WFH pada minggu acuan. Semua pemakai jadwal (presensi, rekap, TUKIN) wajib lewat `TentukanShiftEfektifAction` agar konsisten. Admin dapat menetapkan kelompok secara massal di halaman Konfigurasi.
+20. **Cuti sakit & izin (#171–#173):** C05 (Cuti Sakit) dan C06 (Izin) adalah master `cuti` yang dipakai pengajuan berjenis `cuti` dengan `id_cuti` C05/C06. `rawat_inap` hanya bermakna untuk C05. Jenis `sakit` (tanpa `id_cuti`) tetap ada untuk pengajuan sakit yang tidak memilih master cuti. Potongan TUKIN cuti sakit mengikuti aturan persentase per hari setelah batas yang berlaku.

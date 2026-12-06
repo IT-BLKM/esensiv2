@@ -12,7 +12,7 @@
   `pdo_mysql`, `mbstring`, `dom`, `fileinfo`, `openssl`, `curl`
 - **Composer 2**
 - **MariaDB 11** (atau MySQL 8)
-- **Node.js 20+** dan npm — hanya dipakai untuk build asset
+- **Node.js 20.19+** (atau 22.12+) dan npm — hanya dipakai untuk build asset
 - Web server (Nginx/Apache) dengan **document root = folder `public/`**
 - `cron` / `crontab` untuk menjalankan scheduler Laravel
 
@@ -48,7 +48,7 @@ Isi `.env` produksi dengan nilai sebenarnya. Poin yang wajib diperiksa:
 | `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database` | tabelnya dibuat oleh `migrate` |
 | `SESSION_SECURE_COOKIE=true` | cookie hanya lewat HTTPS |
 | `HASH_DRIVER=argon2id_bcrypt`, `HASH_REHASH_ON_LOGIN=true` | lihat checklist rilis |
-| `PEGAWAI_DEFAULT_PASSWORD` | ganti dari nilai default setelah go-live |
+| `PEGAWAI_DEFAULT_PASSWORD` | hanya dipakai saat membuat akun/reset; jangan jalankan `pegawai:set-password-default` setelah pegawai mengganti password |
 | `PRESENSI_LAT`, `PRESENSI_LONG`, `PRESENSI_RADIUS` | koordinat & radius kantor (meter) |
 | `PRESENSI_ZONA_WAKTU=Asia/Jakarta` | dipakai scheduler cuti dan penilaian tanggal absen |
 | `PRESENSI_NAMA_KANTOR`, `PRESENSI_ALAMAT_KANTOR` | header laporan PDF/Excel |
@@ -74,6 +74,10 @@ npm run build
 # 3. Database
 php artisan migrate --force
 php artisan storage:link
+
+# 3b. Opsional: impor data lama (uji --dry-run dulu; lihat docs/etl-runbook.md)
+# php artisan presensi:import-lama --path=/path/di/luar/repo.sql --since=2026-01-01 --dry-run
+# php artisan presensi:import-lama --path=/path/di/luar/repo.sql --since=2026-01-01 --skip-jadwal --force
 
 # 4. Cache produksi (lakukan setelah .env final)
 php artisan config:cache

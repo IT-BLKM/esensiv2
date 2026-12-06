@@ -10,8 +10,8 @@
 
 | # | Keputusan |
 |---|---|
-| 1 | **ETL terpilih** — master + riwayat pengajuan (penuh) + presensi **12 bulan terakhir**. **Semua akun pegawai memakai password awal `123456`** (config `PEGAWAI_DEFAULT_PASSWORD`, keputusan QA 25 Nov 2026); hash lama maupun hash admin tidak diimpor |
-| 2 | `cuti`: `maks_hari`/`kuota` = **12 / 90 / 30 / 90** (C01/C02/C03/C04); `maks_bawa` = **6** untuk tahunan, **0** lainnya |
+| 1 | **ETL terpilih** — master + riwayat pengajuan (penuh) + presensi sesuai jendela `--since`. **Akun pegawai baru hasil ETL memakai password awal `123456`** (config `PEGAWAI_DEFAULT_PASSWORD`, keputusan QA 25 Nov 2026); hash lama maupun hash admin tidak diimpor |
+| 2 | `cuti`: angka awal keputusan #7 = **12 / 90 / 30 / 90** (C01/C02/C03/C04); `maks_bawa` = **6** untuk tahunan, **0** lainnya. Master aplikasi kini C01–C06 dan **tidak ditimpa ETL** — lihat §2.1 |
 | 3 | Urutan pakai tabungan = **paling lama dulu (FIFO)**; dasar hitung sisa = kuota tahun berjalan; rollover tetap `min(sisa, 6)` |
 
 ---
@@ -31,7 +31,7 @@
 |---|---|---|---|
 | `departemen` | `departemen` | 19 | **hanya departemen yang dipakai pegawai baru**; database baru sudah final → 0 baru bila semua kode sudah ada |
 | `jam_kerja` | `jam_kerja` | 3 | **0 baru** bila kode di database baru sudah lengkap (tidak ditimpa) |
-| `master_cuti` | `cuti` (+ aturan baru) | 4 | **4** |
+| `master_cuti` | `cuti` (+ aturan baru) | 4 | **tidak menimpa master yang ada**; ETL hanya membuat kode yang belum ada (C01–C04). Master aplikasi kini C01–C06 dari `MasterDataSeeder` |
 | `pegawai` + `users` | `user` + `pegawai` | 100 | **cocok per NIP**: 96 sudah ada → dilewati; 3 pegawai baru (termasuk NIP 16 digit); 1 dilewati (BLKM). User baru hanya untuk 3 pegawai baru → **tanpa user yatim**; 1 admin seeder tetap |
 | `konfigurasi_jamkerja` | `konfigurasi_jam_kerja` | 1.266 | **0 baru dengan `--skip-jadwal`** (jadwal database baru dianggap final; dump tetap dipakai untuk validasi) |
 | `pengajuan_cuti` | `pengajuan` | 2.326 | semua baris NIP yang dipakai (tanpa buang karena status) |
@@ -45,16 +45,18 @@
 
 **departemen:** `kode_dept→kode`, `nama_dept→nama`.
 **jam_kerja:** `kode_jam_kerja→kode`, `nama_jam_kerja→nama`, `awal_jam_masuk→awal_masuk`, `jam_masuk→jam_masuk`, `akhir_jam_masuk→akhir_masuk`, `jam_pulang→jam_pulang`.
-**cuti** (angka dari keputusan #2, bukan `jml_hari` lama):
+**cuti** (angka dari keputusan #2, bukan `jml_hari` lama). ETL **tidak menimpa** master yang sudah ada; baris di bawah adalah nilai master aplikasi saat ini (`MasterDataSeeder`):
 
 | kode | nama | maks_hari | kuota | maks_bawa | keterangan |
 |---|---|---|---|---|---|
 | C01 | Cuti Tahunan | 12 | 12 | 6 | legacy lama `jml_hari=24` = batas 18/24 Pasal 313, bukan hak tahunan |
 | C02 | Cuti Bersalin | 90 | 90 | 0 | |
-| C03 | Cuti Alasan Penting | 30 | 30 | 0 | keputusan #7 menurunkan dari `null` |
+| C03 | Cuti Alasan Penting | 5 | null | 0 | #174: 5 hari, kelebihan memotong C01 |
 | C04 | Cuti Besar | 90 | 90 | 0 | syarat masa kerja 5 tahun dari kolom `pegawai.tmt` (#175) |
+| C05 | Cuti Sakit | null | null | 0 | #171 |
+| C06 | Izin | 2 | 2 | 0 | #172 |
 
-**user** (1 per pegawai, dibuat baru):
+**user** (hanya untuk pegawai baru, 1 per pegawai):
 - `email` = `{nip}@presensi.test` (TLD `.test` cadangan, tidak bisa dikirim — login utama via NIP, lihat issue #18)
 - `password` = `Hash::make(PEGAWAI_DEFAULT_PASSWORD)` — default **`123456`**. Hash dari aplikasi lama **tidak** diimpor; hanya pegawai **baru** yang dibuatkan user
 - ⚠️ **Jangan jalankan `php artisan pegawai:set-password-default` setelah ETL ini di production.** ETL sudah memberi password awal `123456` untuk user baru, dan perintah itu akan **menimpa password yang sudah diganti pegawai**. Perintah tersebut hanya untuk akun pegawai warisan run ETL lama, dijalankan sebelum pegawai memakai sistem.
@@ -153,7 +155,7 @@ saldo_cuti(pegawai, C01, tahun_sumber = T) = min( max(12 − hariKerja(pengajuan
 ```
 
 Hitungan dari dump (diverifikasi 2×: `--dry-run` + hitungan independen): pemakaian C01 **basis hari dengan shift** per tahun — 2024: **290** hari, 2025: **347** hari, 2026: 60 hari; **52** pegawai pernah memakai. Angka ini berasal dari dump sebelum keputusan QA 6 Des 2026, jadi **baris & total saldo final wajib diambil dari `--dry-run` terbaru** dan dipakai sebagai pembanding verifikasi.
-`hariKerja` = hari **dengan shift** di `konfigurasi_jam_kerja` pegawai tersebut (aturan bisnis #1 `database-design.md`) — basis yang sama dengan yang akan dipakai sistem baru setelah go-live, sehingga rollover 2027 konsisten.
+`hariKerja` = hari **dengan shift** di `konfigurasi_jam_kerja` pegawai tersebut (aturan bisnis #1 `database-design.md`) — basis yang sama dengan yang akan dipakai sistem baru setelah go-live, sehingga rollover tahun berikutnya konsisten.
 
 Hitungan awal dari dump (diverifikasi, basis shift, Y=2026): pemakaian C01 agregat — 2024: 290 hari, 2025: 347 hari, 2026: 60 hari. **Angka final baris & total saldo dicetak oleh `--dry-run`** dan dipakai sebagai pembanding verifikasi; angka lama (173 baris / 2024:87 / 2025:86) tidak berlaku setelah perubahan cakupan pegawai.
 
