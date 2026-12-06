@@ -44,6 +44,8 @@ class Pengajuan extends Model
         'disetujui_oleh',
         'disetujui_pada',
         'catatan',
+        'ditangguhkan_pada',
+        'alasan_tangguh',
     ];
 
     /**
@@ -53,6 +55,7 @@ class Pengajuan extends Model
     {
         return [
             'rawat_inap' => 'boolean',
+            'ditangguhkan_pada' => 'datetime',
         ];
     }
 

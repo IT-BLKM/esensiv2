@@ -43,14 +43,25 @@
                         </div>
                     </div>
 
-                    @if ($sisaCuti['tabungan'] !== [])
+                    @if ($sisaCuti['tabungan'] !== [] || $sisaCuti['ditangguhkan'] > 0)
                         <div class="mt-3 flex flex-col gap-1 rounded-md bg-gray-50 px-3 py-2 text-sm">
                             @foreach ($sisaCuti['tabungan'] as $tabungan)
                                 <p class="flex items-baseline justify-between gap-3">
-                                    <span class="text-gray-600">Tabungan {{ $tabungan['tahun_sumber'] }}</span>
+                                    <span class="text-gray-600">
+                                        {{ $tabungan['ditangguhkan'] ? 'Ditangguhkan' : 'Tabungan' }}
+                                        {{ $tabungan['tahun_sumber'] }}
+                                    </span>
                                     <span class="font-medium text-gray-900">{{ $tabungan['sisa'] }} hari</span>
                                 </p>
                             @endforeach
+                            @if ($sisaCuti['ditangguhkan'] > 0)
+                                <p class="flex items-baseline justify-between gap-3">
+                                    <span class="text-gray-600">
+                                        Ditangguhkan tahun {{ $sisaCuti['tahun'] }} (dibawa penuh ke {{ $sisaCuti['tahun'] + 1 }})
+                                    </span>
+                                    <span class="font-medium text-gray-900">{{ $sisaCuti['ditangguhkan'] }} hari</span>
+                                </p>
+                            @endif
                         </div>
                     @endif
                 </x-card>
@@ -68,6 +79,7 @@
                             <option value="">Semua status</option>
                             <option value="pending" @selected($status === 'pending')>Menunggu</option>
                             <option value="approved" @selected($status === 'approved')>Disetujui</option>
+                            <option value="ditangguhkan" @selected($status === 'ditangguhkan')>Ditangguhkan</option>
                             <option value="rejected" @selected($status === 'rejected')>Ditolak</option>
                         </select>
                         @error('status')
@@ -142,6 +154,7 @@
                                 $labelStatus = match ($item->status) {
                                     'pending' => 'Menunggu',
                                     'approved' => 'Disetujui',
+                                    'ditangguhkan' => 'Ditangguhkan',
                                     'rejected' => 'Ditolak',
                                     default => ucfirst($item->status),
                                 };
@@ -149,6 +162,7 @@
                                 $variantStatus = match ($item->status) {
                                     'approved' => 'success',
                                     'rejected' => 'danger',
+                                    'ditangguhkan' => 'info',
                                     default => 'warning',
                                 };
 

@@ -3,6 +3,7 @@
         $labelStatus = match ($pengajuan->status) {
             'pending' => 'Menunggu',
             'approved' => 'Disetujui',
+            'ditangguhkan' => 'Ditangguhkan',
             'rejected' => 'Ditolak',
             default => ucfirst($pengajuan->status),
         };
@@ -10,6 +11,7 @@
         $variantStatus = match ($pengajuan->status) {
             'approved' => 'success',
             'rejected' => 'danger',
+            'ditangguhkan' => 'info',
             default => 'warning',
         };
 
@@ -107,6 +109,24 @@
                         <dt class="text-gray-600">Catatan keputusan</dt>
                         <dd class="text-right font-medium text-gray-900">{{ $pengajuan->catatan ?? '—' }}</dd>
                     </div>
+                    @if ($pengajuan->status === 'ditangguhkan')
+                        <div class="flex items-start justify-between gap-4 py-3">
+                            <dt class="text-gray-600">Ditangguhkan</dt>
+                            <dd class="text-right font-medium text-gray-900">
+                                @if ($pengajuan->ditangguhkan_pada !== null)
+                                    {{ $pengajuan->ditangguhkan_pada->locale('id')->translatedFormat('d M Y H:i') }}
+                                @else
+                                    —
+                                @endif
+                                <span class="block text-xs font-normal text-gray-600">
+                                    Alasan: {{ $pengajuan->alasan_tangguh ?? '—' }}
+                                </span>
+                                <span class="block text-xs font-normal text-gray-600">
+                                    Hari cuti dibawa penuh ke tahun berikutnya.
+                                </span>
+                            </dd>
+                        </div>
+                    @endif
                     <div class="flex items-start justify-between gap-4 py-3 last:pb-0">
                         <dt class="text-gray-600">Diputuskan</dt>
                         <dd class="text-right font-medium text-gray-900">
@@ -155,6 +175,64 @@
                     <form method="POST" action="{{ route('admin.pengajuan.cancel', $pengajuan) }}">
                         @csrf
                         <x-button type="submit" variant="danger">Batalkan persetujuan</x-button>
+                    </form>
+                </div>
+            </x-card>
+        @endif
+
+        @if ($bolehTangguhkan)
+            <x-card
+                title="Tangguhkan cuti"
+                subtitle="Hari cuti tidak hangus: dibawa penuh ke tahun berikutnya tanpa batas tabungan."
+            >
+                <div class="flex flex-col gap-3">
+                    <x-alert variant="info">
+                        Penangguhan menghapus <strong>{{ $jumlahPresensiTerkait }} baris presensi</strong>
+                        pada rentang ini — pegawai dianggap tidak sedang cuti — dan mencatat
+                        {{ count($hariKerja) }} hari kerja ke saldo ditangguhkan tahun
+                        {{ \Illuminate\Support\Carbon::parse((string) $pengajuan->tanggal_mulai)->year }}.
+                        Sisa kuota dan rollover tahun ini ikut dikurangi supaya tidak dobel.
+                    </x-alert>
+
+                    <form method="POST" action="{{ route('admin.pengajuan.tangguhkan', $pengajuan) }}">
+                        @csrf
+
+                        <div>
+                            <label for="alasan" class="block text-sm font-medium text-gray-700">Alasan penangguhan</label>
+                            <textarea
+                                id="alasan"
+                                name="alasan"
+                                rows="3"
+                                maxlength="255"
+                                required
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >{{ old('alasan') }}</textarea>
+                            @error('alasan')
+                                <p class="mt-1 text-sm text-gray-700">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div class="mt-3">
+                            <x-button type="submit" variant="secondary">Tangguhkan pengajuan</x-button>
+                        </div>
+                    </form>
+                </div>
+            </x-card>
+        @endif
+
+        @if ($pengajuan->status === 'ditangguhkan')
+            <x-card title="Kembalikan pengajuan" subtitle="Kembalikan ke status disetujui dan buat ulang presensi hari kerja.">
+                <div class="flex flex-col gap-3">
+                    <x-alert variant="warning">
+                        Tindakan ini membuat ulang baris presensi hari kerja pada rentang ini
+                        dan mengurangi saldo ditangguhkan. Pengembalian hanya bisa dilakukan
+                        bila tidak ada presensi atau pengajuan lain yang menempati rentang
+                        yang sama.
+                    </x-alert>
+
+                    <form method="POST" action="{{ route('admin.pengajuan.batalTangguhan', $pengajuan) }}">
+                        @csrf
+                        <x-button type="submit" variant="primary">Kembalikan ke disetujui</x-button>
                     </form>
                 </div>
             </x-card>

@@ -50,6 +50,15 @@ class PengajuanPolicy
         return $user->role === 'admin';
     }
 
+    /**
+     * Penangguhan dan pengembalian penangguhan Cuti Tahunan hanya admin
+     * (#176), mengikuti otorisasi keputusan approve/reject.
+     */
+    public function tangguhkan(User $user, Pengajuan $pengajuan): bool
+    {
+        return $user->role === 'admin';
+    }
+
     private function milikAtauAdmin(User $user, int $idPegawai): bool
     {
         return $user->role === 'admin' || $user->pegawai?->id === $idPegawai;

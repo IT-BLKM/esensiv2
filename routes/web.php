@@ -169,6 +169,10 @@ Route::middleware('auth')->group(function () {
             ->name('pengajuan.reject');
         Route::post('/pengajuan/{pengajuan}/cancel', [PengajuanAdminController::class, 'cancel'])
             ->name('pengajuan.cancel');
+        Route::post('/pengajuan/{pengajuan}/tangguhkan', [PengajuanAdminController::class, 'tangguhkan'])
+            ->name('pengajuan.tangguhkan');
+        Route::post('/pengajuan/{pengajuan}/batal-tangguhan', [PengajuanAdminController::class, 'batalTangguhan'])
+            ->name('pengajuan.batalTangguhan');
 
         Route::get('/laporan', LaporanAdminController::class)->name('laporan.index');
         Route::get('/rekap-keterlambatan', RekapKeterlambatanController::class)->name('rekap.index');

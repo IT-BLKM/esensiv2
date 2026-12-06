@@ -34,6 +34,12 @@
                     <dd class="font-semibold text-gray-900">{{ $ringkas['maksBawaTahunDepan'] }} hari</dd>
                 </div>
             </dl>
+            @if ($ringkas['ditangguhkan'] > 0)
+                <p class="mt-3 rounded-md bg-info-100 px-3 py-2 text-xs font-medium text-info-800">
+                    Ditangguhkan {{ $ringkas['ditangguhkan'] }} hari — sudah tidak dihitung pada sisa kuota
+                    {{ $tahun }} dan dibawa penuh ke {{ $tahun + 1 }} tanpa batas tabungan.
+                </p>
+            @endif
         </x-card>
 
         <x-card title="Tabungan cuti" subtitle="Isi sesuai saldo dari sistem lama. Maksimal {{ $cuti->maks_bawa }} hari per tahun sumber.">

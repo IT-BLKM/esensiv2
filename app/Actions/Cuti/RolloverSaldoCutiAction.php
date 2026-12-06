@@ -37,6 +37,7 @@ class RolloverSaldoCutiAction
             ->where('id_pegawai', $pegawai->id)
             ->where('id_cuti', $cuti->id)
             ->where('tahun_sumber', $tahunSumber)
+            ->where('ditangguhkan', false)
             ->exists();
 
         if ($sudahAda || ! $this->adaAktivitas($pegawai, $tahunSumber)) {
@@ -58,6 +59,7 @@ class RolloverSaldoCutiAction
                 'id_pegawai' => $pegawai->id,
                 'id_cuti' => $cuti->id,
                 'tahun_sumber' => $tahunSumber,
+                'ditangguhkan' => false,
             ],
             ['saldo' => $saldo],
         );

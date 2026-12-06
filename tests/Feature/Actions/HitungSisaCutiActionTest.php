@@ -38,13 +38,14 @@ function cutiMaster(string $kode, string $nama, ?int $maksHari, ?int $kuota, int
     ]);
 }
 
-function tabungCuti(Pegawai $pegawai, Cuti $cuti, int $tahunSumber, int $saldo): SaldoCuti
+function tabungCuti(Pegawai $pegawai, Cuti $cuti, int $tahunSumber, int $saldo, bool $ditangguhkan = false): SaldoCuti
 {
     return SaldoCuti::factory()->create([
         'id_pegawai' => $pegawai->id,
         'id_cuti' => $cuti->id,
         'tahun_sumber' => $tahunSumber,
         'saldo' => $saldo,
+        'ditangguhkan' => $ditangguhkan,
     ]);
 }
 
@@ -392,4 +393,63 @@ it('does not count weekends when an approved leave spans Friday to Monday', func
     expect($hasil['terpakai'])->toBe(2)
         ->and($hasil['totalTersedia'])->toBe(22)
         ->and(Presensi::query()->where('id_pengajuan', $pengajuan->id)->count())->toBe(2);
+});
+
+it('carries a deferred balance from the previous year without the carry cap', function () {
+    $pegawai = Pegawai::factory()->create();
+    $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);
+
+    tabungCuti($pegawai, $c01, 2025, 10, ditangguhkan: true);
+
+    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
+
+    // Baris ditangguhkan dibawa penuh, tidak dipotong maks_bawa 6 (#176).
+    expect($hasil['totalTersedia'])->toBe(22)
+        ->and($hasil['tabungan'])->toHaveCount(1)
+        ->and($hasil['tabungan'][0])->toMatchArray([
+            'tahun_sumber' => 2025,
+            'saldo' => 10,
+            'ditangguhkan' => true,
+        ]);
+});
+
+it('deducts deferred days from the current quota and the carry-over', function () {
+    $pegawai = Pegawai::factory()->create();
+    $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);
+
+    tabungCuti($pegawai, $c01, 2026, 10, ditangguhkan: true);
+
+    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
+
+    expect($hasil['terpakai'])->toBe(0)
+        ->and($hasil['ditangguhkan'])->toBe(10)
+        ->and($hasil['sisaKuota'])->toBe(2)
+        ->and($hasil['totalTersedia'])->toBe(2)
+        ->and($hasil['maksBawaTahunDepan'])->toBe(2);
+});
+
+it('keeps the deferred row separate from the rollover row of the same year', function () {
+    $pegawai = Pegawai::factory()->create();
+    $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);
+
+    tabungCuti($pegawai, $c01, 2025, 8, ditangguhkan: true);
+    pakaiCuti($pegawai, $c01, 2025, 2);
+
+    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
+
+    // 2025: kuota 12 - 2 dipakai - 8 ditangguhkan = 2, rollover min(2, 6) = 2.
+    // Dua baris 2025 hidup berdampingan: rollover biasa + baris ditangguhkan.
+    expect($hasil['totalTersedia'])->toBe(12 + 2 + 8)
+        ->and(SaldoCuti::query()
+            ->where('id_pegawai', $pegawai->id)
+            ->where('id_cuti', $c01->id)
+            ->where('tahun_sumber', 2025)
+            ->where('ditangguhkan', false)
+            ->value('saldo'))->toBe(2)
+        ->and(SaldoCuti::query()
+            ->where('id_pegawai', $pegawai->id)
+            ->where('id_cuti', $c01->id)
+            ->where('tahun_sumber', 2025)
+            ->where('ditangguhkan', true)
+            ->value('saldo'))->toBe(8);
 });
