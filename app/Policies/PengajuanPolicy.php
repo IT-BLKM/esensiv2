@@ -33,7 +33,11 @@ class PengajuanPolicy
 
     public function update(User $user, Pengajuan $pengajuan): bool
     {
-        return $this->milikAtauAdmin($user, $pengajuan->id_pegawai);
+        // Yang sudah diputuskan tidak boleh diedit (approve/cancel lewat alur
+        // khusus), dan potongan C01 anak C03 tidak boleh diubah sendiri.
+        return $pengajuan->status === 'pending'
+            && $pengajuan->id_pengajuan_induk === null
+            && $this->milikAtauAdmin($user, $pengajuan->id_pegawai);
     }
 
     public function delete(User $user, Pengajuan $pengajuan): bool
@@ -51,6 +55,12 @@ class PengajuanPolicy
      */
     public function decide(User $user, Pengajuan $pengajuan): bool
     {
+        // Pemisahan tugas: pemilik pengajuan tidak boleh menyetujui/menolak
+        // pengajuannya sendiri, termasuk bila ia admin atau ketua.
+        if ($user->pegawai !== null && $user->pegawai->id === $pengajuan->id_pegawai) {
+            return false;
+        }
+
         return $this->adminAtauKetuaTertaut($user);
     }
 

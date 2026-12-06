@@ -2,7 +2,9 @@
 
 namespace App\Actions\Presensi;
 
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\HariLibur;
+use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Presensi;
@@ -14,6 +16,7 @@ class CariHistoriPresensiAction
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
+        private readonly TentukanShiftEfektifAction $tentukanShift,
     ) {}
 
     /**
@@ -100,6 +103,10 @@ class CariHistoriPresensiAction
             }
 
             $status = $key === $sekarang->toDateString() ? 'belum' : 'tidak_hadir';
+            $shiftEfektif = ($this->tentukanShift)($pegawai, $tanggal);
+            $namaShift = $shiftEfektif instanceof JamKerja
+                ? $shiftEfektif->nama
+                : $jadwal->jamKerja?->nama;
 
             $histori->put($key, [
                 'id' => null,
@@ -108,7 +115,7 @@ class CariHistoriPresensiAction
                 'hari' => $tanggal->locale('id')->translatedFormat('l'),
                 'status' => $status,
                 'statusLabel' => $status === 'belum' ? 'Belum absen' : 'Tidak melakukan absensi',
-                'shift' => $jadwal->jamKerja?->nama,
+                'shift' => $namaShift,
                 'jamMasuk' => null,
                 'jamKeluar' => null,
                 'menitTerlambat' => 0,

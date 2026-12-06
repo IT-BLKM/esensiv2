@@ -6,8 +6,10 @@ use App\Models\Cuti;
 use App\Models\Pengajuan;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -27,37 +29,53 @@ class UpdatePengajuanAction
         // menyisakan penanda rawat inap lama.
         $data['rawat_inap'] = $this->rawatInap($data);
 
+        // Lampiran hanya boleh datang sebagai upload; path dari klien tidak
+        // pernah dipercaya (bisa menunjuk file milik pengajuan lain).
         $lampiranBaru = $data['lampiran'] ?? null;
-        $lampiranLama = $pengajuan->lampiran;
-        $pathBaru = null;
+        unset($data['lampiran']);
 
-        if ($lampiranBaru instanceof UploadedFile) {
-            $pathBaru = $lampiranBaru->store('lampiran-pengajuan', 'local');
+        return DB::transaction(function () use ($pengajuan, $data, $lampiranBaru): Pengajuan {
+            $terkunci = Pengajuan::query()
+                ->whereKey($pengajuan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            if (! is_string($pathBaru)) {
-                throw new RuntimeException('Lampiran pengajuan gagal disimpan.');
+            // Policy bisa basi bila approve/cancel berjalan bersamaan.
+            if ($terkunci->status !== 'pending' || $terkunci->id_pengajuan_induk !== null) {
+                throw ValidationException::withMessages([
+                    'pengajuan' => 'Pengajuan yang sudah diputuskan tidak dapat diubah.',
+                ]);
             }
 
-            $data['lampiran'] = $pathBaru;
-        } elseif (! is_string($lampiranBaru) || $lampiranBaru === '') {
-            unset($data['lampiran']);
-        }
+            $lampiranLama = $terkunci->lampiran;
+            $pathBaru = null;
 
-        try {
-            $pengajuan->update($data);
-        } catch (Throwable $exception) {
-            if ($pathBaru !== null) {
-                Storage::disk('local')->delete($pathBaru);
+            if ($lampiranBaru instanceof UploadedFile) {
+                $pathBaru = $lampiranBaru->store('lampiran-pengajuan', 'local');
+
+                if (! is_string($pathBaru)) {
+                    throw new RuntimeException('Lampiran pengajuan gagal disimpan.');
+                }
+
+                $data['lampiran'] = $pathBaru;
             }
 
-            throw $exception;
-        }
+            try {
+                $terkunci->update($data);
+            } catch (Throwable $exception) {
+                if ($pathBaru !== null) {
+                    Storage::disk('local')->delete($pathBaru);
+                }
 
-        if ($pathBaru !== null && is_string($lampiranLama) && $lampiranLama !== '') {
-            Storage::disk('local')->delete($lampiranLama);
-        }
+                throw $exception;
+            }
 
-        return $pengajuan->refresh();
+            if ($pathBaru !== null && is_string($lampiranLama) && $lampiranLama !== '') {
+                Storage::disk('local')->delete($lampiranLama);
+            }
+
+            return $terkunci->refresh();
+        });
     }
 
     /**

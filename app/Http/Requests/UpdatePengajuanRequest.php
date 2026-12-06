@@ -45,7 +45,7 @@ class UpdatePengajuanRequest extends FormRequest
             'jenis' => ['required', Rule::in(['cuti', 'sakit', 'dl'])],
             'keterangan' => ['required', 'string', 'max:255'],
             'rawat_inap' => ['nullable', 'boolean'],
-            'lampiran' => ['nullable', 'string', 'max:255'],
+            'lampiran' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ];
     }
 

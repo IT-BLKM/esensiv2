@@ -4,6 +4,7 @@ use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
+use App\Models\Pengaturan;
 use App\Models\Presensi;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -228,4 +229,28 @@ it('shows replacement status for late rows', function () {
         ->assertSee('— belum diganti')
         ->assertSee('— tidak bisa diganti')
         ->assertSee('16:20–16:25');
+});
+
+it('labels a scheduled day without presensi using the effective WFH shift', function () {
+    [$user, $pegawai] = akunHistoriPresensi();
+    $pegawai->update(['kelompok' => 'A']);
+    $kantor = shiftHistoriPresensi('JK02');
+    $kantor->update(['nama' => 'Shift Kantor']);
+    $wfh = shiftHistoriPresensi('JWFH');
+    $wfh->update(['nama' => 'Shift WFH', 'wfh' => true]);
+
+    KonfigurasiJamKerja::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $kantor->id,
+        'hari' => 'Rabu',
+    ]);
+
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-16');
+    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+
+    // 18 Nov 2026 = Rabu pada minggu acuan; kelompok A WFH, tanpa baris presensi.
+    $this->actingAs($user)->get(route('histori.index', ['bulan' => 11, 'tahun' => 2026]))
+        ->assertOk()
+        ->assertSeeInOrder(['18 Nov 2026', 'Shift WFH']);
 });

@@ -106,7 +106,7 @@ class ApprovePengajuanAction
                     ]);
                 }
 
-                $terkunci->loadMissing('pegawai');
+                $terkunci->loadMissing(['pegawai', 'cuti']);
 
                 $dlSetengah = $terkunci->jenis === 'dl'
                     && $terkunci->mode_dl === Pengajuan::MODE_DL_SETENGAH;
@@ -115,6 +115,33 @@ class ApprovePengajuanAction
                 $hariKerja = $dlSetengah
                     ? []
                     : ($this->daftarHariKerja)($terkunci->pegawai, $mulai, $selesai);
+
+                /*
+                 * Kuota dicek ulang saat approve: pengajuan pending lain bisa
+                 * disetujui lebih dulu, atau kuota berubah sejak pengajuan dibuat.
+                 * C03 dikecualikan karena kelebihannya ditangani pecahC03.
+                 */
+                $cuti = $terkunci->cuti;
+
+                if ($terkunci->jenis === 'cuti' && $cuti !== null && $cuti->kode !== Cuti::KODE_ALASAN_PENTING) {
+                    $sisa = ($this->hitungSisaCuti)($terkunci->pegawai, $cuti, $mulai->year, $mulai);
+
+                    if (($sisa['memenuhiSyarat'] ?? true) === false) {
+                        throw ValidationException::withMessages([
+                            'pengajuan' => $sisa['alasanTidakMemenuhi'] ?? 'Syarat cuti ini belum terpenuhi.',
+                        ]);
+                    }
+
+                    $tersedia = $sisa['totalTersedia'];
+                    $jumlahHari = count($hariKerja);
+
+                    if ($tersedia !== null && $jumlahHari > $tersedia) {
+                        throw ValidationException::withMessages([
+                            'pengajuan' => "Tidak bisa disetujui: sisa kuota {$cuti->nama} hanya {$tersedia} hari, "
+                                ."sedangkan pengajuan ini {$jumlahHari} hari kerja.",
+                        ]);
+                    }
+                }
 
                 $potongan = $this->pecahC03($terkunci, $hariKerja, $mulai->year);
                 $hariC03 = $potongan === null ? $hariKerja : $potongan['c03'];

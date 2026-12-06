@@ -122,3 +122,41 @@ it('lets pegawai and admin access permitted presensi and laporan', function () {
         ->get(route('pegawai.laporan.show', $pegawaiA))
         ->assertOk();
 });
+
+it('rejects editing a decided pengajuan through the JSON endpoint', function () {
+    [$pegawaiAUser, $pegawaiA] = akunPegawaiUntukHttp();
+    $admin = User::factory()->admin()->create();
+    $pengajuan = Pengajuan::factory()->sakit()->approvedBy($admin)->create([
+        'id_pegawai' => $pegawaiA->id,
+    ]);
+
+    $this->actingAs($pegawaiAUser)
+        ->putJson(route('pegawai.pengajuan.update', $pengajuan), [
+            'tanggal_mulai' => '2026-11-20',
+            'tanggal_berakhir' => '2026-11-21',
+            'jenis' => 'sakit',
+            'keterangan' => 'Coba ubah',
+        ])
+        ->assertForbidden();
+
+    expect($pengajuan->refresh()->keterangan)->not->toBe('Coba ubah');
+});
+
+it('rejects a client-supplied lampiran path on JSON update', function () {
+    [$pegawaiAUser, $pegawaiA] = akunPegawaiUntukHttp();
+    $pengajuan = Pengajuan::factory()->sakit()->create([
+        'id_pegawai' => $pegawaiA->id,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($pegawaiAUser)
+        ->putJson(route('pegawai.pengajuan.update', $pengajuan), [
+            'tanggal_mulai' => '2026-11-20',
+            'tanggal_berakhir' => '2026-11-21',
+            'jenis' => 'sakit',
+            'keterangan' => 'Uji lampiran',
+            'lampiran' => 'lampiran-pengajuan/milik-orang-lain.pdf',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('lampiran');
+});

@@ -343,6 +343,7 @@ class RekapKehadiranAction
         $sakit = 0;
         $dl = 0;
         $totalMenitTerlambat = 0;
+        $totalHari = 0;
 
         $presensiPerTanggal = $presensiBulan->keyBy(
             fn (Presensi $presensi): string => CarbonImmutable::parse((string) $presensi->tgl_presensi, $this->zonaWaktu())->toDateString()
@@ -374,6 +375,7 @@ class RekapKehadiranAction
             }
 
             $menit = $this->menitTerlambat($presensi, $kodeDiabaikan);
+            $totalHari++;
 
             $daftar[] = [
                 'tanggal' => $key,
@@ -415,7 +417,7 @@ class RekapKehadiranAction
             'cuti' => $cuti,
             'sakit' => $sakit,
             'dl' => $dl,
-            'totalHari' => $presensiBulan->count(),
+            'totalHari' => $totalHari,
             'totalMenitTerlambat' => $totalMenitTerlambat,
             'totalMenitTerlambatTeks' => $this->formatMenit($totalMenitTerlambat),
             'daftar' => $daftar,

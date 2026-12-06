@@ -72,6 +72,7 @@ class RekapTukinSemuaPegawaiAction
         $ringkasanPegawai = array_column($baris, 'ringkasan');
         $totalPersenTl = round(array_sum(array_column($ringkasanPegawai, 'totalPersenTl')), 2);
         $totalPersenPsw = round(array_sum(array_column($ringkasanPegawai, 'totalPersenPsw')), 2);
+        $totalPersen = round(array_sum(array_column($ringkasanPegawai, 'totalPersen')), 2);
         $totalPersenAkhir = round(array_sum(array_column($ringkasanPegawai, 'totalPersenAkhir')), 2);
         $nominalPotongan = array_filter(
             array_column($ringkasanPegawai, 'potonganNominal'),
@@ -93,7 +94,7 @@ class RekapTukinSemuaPegawaiAction
                 )),
                 'totalPersenTl' => $totalPersenTl,
                 'totalPersenPsw' => $totalPersenPsw,
-                'totalPersen' => round($totalPersenTl + $totalPersenPsw, 2),
+                'totalPersen' => $totalPersen,
                 'totalPersenAkhir' => $totalPersenAkhir,
                 'totalKoreksi' => round(array_sum(array_column($ringkasanPegawai, 'koreksiPersen')), 2),
                 'totalNominalPotongan' => $nominalPotongan === [] ? null : (int) array_sum($nominalPotongan),

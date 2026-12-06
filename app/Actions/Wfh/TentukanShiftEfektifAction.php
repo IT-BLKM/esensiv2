@@ -31,6 +31,14 @@ class TentukanShiftEfektifAction
     /** @var array<string, JamKerja|null> */
     private array $shiftCache = [];
 
+    private ?bool $rollingAktifCache = null;
+
+    private bool $mingguAcuanDibaca = false;
+
+    private ?CarbonImmutable $mingguAcuanCache = null;
+
+    private ?string $kelompokAcuanCache = null;
+
     public function __invoke(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
     {
         return $this->untukBase($pegawai, $tanggal, $this->shiftTerjadwal($pegawai, $tanggal));
@@ -73,7 +81,8 @@ class TentukanShiftEfektifAction
 
     public function rollingAktif(): bool
     {
-        return Pengaturan::nilai('wfh_aktif', '0') === '1'
+        // Cache per instance: dipanggil ribuan kali dalam satu request rekap.
+        return $this->rollingAktifCache ??= Pengaturan::nilai('wfh_aktif', '0') === '1'
             && $this->mingguAcuan() !== null;
     }
 
@@ -93,7 +102,7 @@ class TentukanShiftEfektifAction
             ->setTimezone($this->zonaWaktu())
             ->startOfWeek(CarbonInterface::MONDAY);
 
-        $minggu = (int) floor((int) $acuan->diffInDays($tanggalMinggu, false) / 7);
+        $minggu = (int) floor($acuan->diffInDays($tanggalMinggu, false) / 7);
         $paritas = (($minggu % 2) + 2) % 2;
         $acuanKelompok = $this->kelompokAcuan();
 
@@ -106,26 +115,35 @@ class TentukanShiftEfektifAction
 
     public function mingguAcuan(): ?CarbonImmutable
     {
+        if ($this->mingguAcuanDibaca) {
+            return $this->mingguAcuanCache;
+        }
+
+        $this->mingguAcuanDibaca = true;
         $nilai = Pengaturan::nilai('wfh_minggu_acuan');
 
         if ($nilai === null || trim($nilai) === '') {
-            return null;
+            return $this->mingguAcuanCache = null;
         }
 
         try {
-            return CarbonImmutable::parse($nilai, $this->zonaWaktu())
+            return $this->mingguAcuanCache = CarbonImmutable::parse($nilai, $this->zonaWaktu())
                 ->startOfWeek(CarbonInterface::MONDAY)
                 ->startOfDay();
         } catch (Throwable) {
-            return null;
+            return $this->mingguAcuanCache = null;
         }
     }
 
     public function kelompokAcuan(): string
     {
+        if ($this->kelompokAcuanCache !== null) {
+            return $this->kelompokAcuanCache;
+        }
+
         $nilai = Pengaturan::nilai('wfh_kelompok_acuan', 'A');
 
-        return is_string($nilai) && in_array($nilai, self::KELOMPOK, true) ? $nilai : 'A';
+        return $this->kelompokAcuanCache = is_string($nilai) && in_array($nilai, self::KELOMPOK, true) ? $nilai : 'A';
     }
 
     public function shiftTerjadwal(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja

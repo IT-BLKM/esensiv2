@@ -312,9 +312,13 @@ function mulaiPresensi(root) {
 
             state.faceapi = faceapi;
             state.modelSiap = true;
+            state.modelGagal = false;
+            pesanModel?.classList.add('hidden');
+            wadahMuatModel?.classList.add('hidden');
         } catch (error) {
             state.modelGagal = true;
             pesanModel?.classList.remove('hidden');
+            wadahMuatModel?.classList.remove('hidden');
         }
 
         perbaruiStatusWajah();
