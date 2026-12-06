@@ -12,6 +12,7 @@ use Throwable;
     {--path= : Lokasi file dump SQL lama (wajib di luar repo)}
     {--since= : Batas bawah tanggal presensi YYYY-MM-DD, default 365 hari terakhir}
     {--dry-run : Tampilkan rencana + laporan tanpa menulis apa pun}
+    {--skip-jadwal : Jangan tambah baris jadwal per pegawai baru (jadwal database dianggap final)}
     {--force : Lewati konfirmasi sebelum eksekusi}')]
 #[Description('Impor data lama presensigps ke skema baru — lihat docs/etl-runbook.md (issue #56)')]
 class ImportDataLama extends Command
@@ -67,7 +68,7 @@ class ImportDataLama extends Command
         }
 
         try {
-            $report = $action->run($nyata, $since, $dryRun);
+            $report = $action->run($nyata, $since, $dryRun, (bool) $this->option('skip-jadwal'));
         } catch (Throwable $e) {
             $this->error('ETL gagal: '.$e->getMessage());
             $this->line('Pastikan migration #8–#17 sudah dijalankan (php artisan migrate) dan dump terbaca.');

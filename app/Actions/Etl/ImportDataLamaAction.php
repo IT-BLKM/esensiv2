@@ -45,7 +45,17 @@ class ImportDataLamaAction
     /** Radius keputusan QA (issue #56): 2,5 km — bukan 25.000 m dari data lama. */
     private const RADIUS_BARU = 2500;
 
+    /**
+     * NIP yang dikecualikan dari impor — keputusan QA 6 Des 2026:
+     * akun testing lama yang sudah ada penggantinya di database baru.
+     *
+     * @var list<string>
+     */
+    private const NIP_DILEWATI = ['199302032022032010'];
+
     private bool $dryRun = false;
+
+    private bool $skipJadwal = false;
 
     private ?LoggerInterface $logger = null;
 
@@ -100,12 +110,14 @@ class ImportDataLamaAction
      *
      * @param  string  $path  lokasi file dump SQL lama (wajib di luar repo)
      * @param  string|null  $since  batas bawah tanggal presensi (YYYY-MM-DD), default 365 hari terakhir
+     * @param  bool  $skipJadwal  true bila jadwal yang belum ada di database tidak boleh ditambahkan
      *
      * @throws RuntimeException bila dump tidak terbaca, format --since salah, atau migration belum jalan
      */
-    public function run(string $path, ?string $since = null, bool $dryRun = false): ImportReport
+    public function run(string $path, ?string $since = null, bool $dryRun = false, bool $skipJadwal = false): ImportReport
     {
         $this->resetStatus($dryRun);
+        $this->skipJadwal = $skipJadwal;
         $sejak = $this->tentukanSejak($since);
         $report = new ImportReport($path, $sejak->toDateString(), $dryRun);
 
@@ -126,10 +138,51 @@ class ImportDataLamaAction
     }
 
     /**
+     * Kode departemen yang dipakai pegawai hasil impor yang belum ada di database.
+     *
+     * Departemen lama yang hanya dipakai pegawai yang sudah ada tidak dibuat ulang —
+     * daftar departemen di database baru sudah final (keputusan QA 6 Des 2026).
+     *
+     * @param  array<string, list<array<string, string|int|null>>>  $sumber
+     * @return array<string, true>
+     */
+    private function deptPegawaiBaru(array $sumber): array
+    {
+        $perlu = [];
+        $terlihat = [];
+
+        foreach ($sumber['pegawai'] ?? [] as $baris) {
+            $nip = $this->teks($baris['nip'] ?? null);
+
+            if (preg_match('/^\d{16,18}$/', $nip) !== 1 || in_array($nip, self::NIP_DILEWATI, true)) {
+                continue;
+            }
+
+            if (isset($terlihat[$nip])) {
+                continue;
+            }
+            $terlihat[$nip] = true;
+
+            if (isset($this->pegawaiId[$nip])) {
+                continue;
+            }
+
+            $kode = $this->teks($baris['kode_dept'] ?? null);
+            if ($kode !== '') {
+                $perlu[$kode] = true;
+            }
+        }
+
+        return $perlu;
+    }
+
+    /**
      * @param  array<string, list<array<string, string|int|null>>>  $sumber
      */
     private function imporMaster(array $sumber, ImportReport $report): void
     {
+        $pegawaiBaru = $this->deptPegawaiBaru($sumber);
+
         foreach ($sumber['departemen'] ?? [] as $baris) {
             $kode = $this->teks($baris['kode_dept'] ?? null);
             $nama = $this->teks($baris['nama_dept'] ?? null);
@@ -142,6 +195,12 @@ class ImportDataLamaAction
 
             if (isset($this->deptId[$kode])) {
                 $report->catatTabel('departemen', false);
+
+                continue;
+            }
+
+            if (! isset($pegawaiBaru[$kode])) {
+                $this->buang($report, 'departemen tidak dipakai pegawai baru', "kode={$kode}");
 
                 continue;
             }
@@ -220,8 +279,14 @@ class ImportDataLamaAction
         foreach ($sumber['pegawai'] ?? [] as $baris) {
             $nip = $this->teks($baris['nip'] ?? null);
 
-            if (preg_match('/^\d{18}$/', $nip) !== 1) {
+            if (preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 $this->buang($report, 'NIP tidak valid', "pegawai nip={$nip}");
+
+                continue;
+            }
+
+            if (in_array($nip, self::NIP_DILEWATI, true)) {
+                $this->buang($report, 'NIP dilewati', "pegawai nip={$nip}");
 
                 continue;
             }
@@ -233,6 +298,21 @@ class ImportDataLamaAction
             }
             $terlihat[$nip] = true;
 
+            $nama = $this->teks($baris['nama_lengkap'] ?? null);
+
+            /*
+             * Pegawai sudah ada: tidak ditimpa, tidak divalidasi ulang departemennya
+             * (kode departemen lama boleh berbeda dari daftar departemen baru), dan
+             * tidak membuat user baru — akun {nip}@presensi.test hanya untuk pegawai
+             * baru supaya tidak ada akun yatim (keputusan QA 6 Des 2026).
+             */
+            if (isset($this->pegawaiId[$nip])) {
+                $report->catatTabel('pegawai', false);
+                $hasil[] = ['nip' => $nip, 'nama' => $nama];
+
+                continue;
+            }
+
             $kodeDept = $this->teks($baris['kode_dept'] ?? null);
             if (! isset($this->deptId[$kodeDept])) {
                 $this->buang($report, 'departemen tidak dikenal', "nip={$nip} dept={$kodeDept}");
@@ -240,7 +320,6 @@ class ImportDataLamaAction
                 continue;
             }
 
-            $nama = $this->teks($baris['nama_lengkap'] ?? null);
             $email = $nip.'@presensi.test';
 
             /*
@@ -268,13 +347,6 @@ class ImportDataLamaAction
                     'updated_at' => $this->waktu,
                 ]);
                 $report->catatTabel('user', true);
-            }
-
-            if (isset($this->pegawaiId[$nip])) {
-                $report->catatTabel('pegawai', false);
-                $hasil[] = ['nip' => $nip, 'nama' => $nama];
-
-                continue;
             }
 
             if (! $this->dryRun) {
@@ -313,7 +385,7 @@ class ImportDataLamaAction
             $hari = $this->teks($baris['hari'] ?? null);
             $kodeJam = strtoupper($this->teks($baris['kode_jam_kerja'] ?? null));
 
-            if (preg_match('/^\d{18}$/', $nip) !== 1) {
+            if (preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 $this->buang($report, 'NIP tidak valid', "jadwal nip={$nip}");
 
                 continue;
@@ -352,6 +424,18 @@ class ImportDataLamaAction
                 continue;
             }
 
+            /*
+             * Keputusan QA 6 Des 2026: jadwal di database baru sudah final.
+             * Baris jadwal baru tidak ditulis (opsi --skip-jadwal), tapi tetap
+             * masuk jadwalBersih supaya validasi shift presensi & saldo tetap
+             * memakai jadwal dari dump (sumber kebenaran data historis).
+             */
+            if ($this->skipJadwal) {
+                $this->buang($report, 'jadwal baru dilewati', "nip={$nip} hari={$hari}");
+
+                continue;
+            }
+
             if (! $this->dryRun) {
                 DB::table('konfigurasi_jam_kerja')->insert([
                     'id_pegawai' => $this->pegawaiId[$nip],
@@ -386,7 +470,7 @@ class ImportDataLamaAction
             $jenis = self::JENIS_LAMA[$this->teks($baris['status'] ?? null)] ?? null;
             $status = self::STATUS_PENGAJUAN_LAMA[$this->teks($baris['status_approved'] ?? null)] ?? null;
 
-            if (preg_match('/^\d{18}$/', $nip) !== 1 || ! isset($dipakai[$nip])) {
+            if (preg_match('/^\d{16,18}$/', $nip) !== 1 || ! isset($dipakai[$nip])) {
                 $this->buang($report, 'NIP bukan pegawai', "pengajuan kode={$kodeLama} nip={$nip}");
 
                 continue;
@@ -493,7 +577,7 @@ class ImportDataLamaAction
             }
 
             $nip = $this->teks($baris['nip'] ?? null);
-            if (preg_match('/^\d{18}$/', $nip) !== 1) {
+            if (preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 $this->buang($report, 'NIP tidak valid', "presensi tgl={$tgl} nip={$nip}");
 
                 continue;
@@ -645,7 +729,7 @@ class ImportDataLamaAction
 
             if ($this->teks($baris['status_approved'] ?? null) !== '1'
                 || $this->teks($baris['kode_cutii'] ?? null) !== $aturan['kode']
-                || preg_match('/^\d{18}$/', $nip) !== 1) {
+                || preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 continue;
             }
 

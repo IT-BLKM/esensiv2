@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Etl\ImportDataLamaAction;
+use App\Models\Pegawai;
 use App\Services\Etl\ImportReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -20,9 +21,9 @@ function lewatiBilaSkemaEtlBelumAda(mixed $test): void
     }
 }
 
-function jalankanEtl(string $path, bool $dryRun = false): ImportReport
+function jalankanEtl(string $path, bool $dryRun = false, bool $skipJadwal = false): ImportReport
 {
-    return app(ImportDataLamaAction::class)->run($path, null, $dryRun);
+    return app(ImportDataLamaAction::class)->run($path, null, $dryRun, $skipJadwal);
 }
 
 test('command menolak dump yang berada di dalam direktori repo', function () {
@@ -203,4 +204,141 @@ test('run ulang tidak menggandakan baris (idempoten)', function () {
         ->and($kedua->jumlahTabel('pengajuan', true))->toBe(0)
         ->and($kedua->jumlahTabel('pengajuan', false))->toBe(8)
         ->and($kedua->jumlahTabel('saldo_cuti', true))->toBe(0);
+});
+
+test('command meneruskan opsi --skip-jadwal ke ETL', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        $this->artisan('presensi:import-lama', [
+            '--path' => $path,
+            '--skip-jadwal' => true,
+            '--force' => true,
+        ])->assertSuccessful();
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('konfigurasi_jam_kerja')->count())->toBe(0)
+        ->and(DB::table('pegawai')->count())->toBe(2);
+});
+
+test('NIP 16 digit diterima dan dibuatkan user seperti pegawai baru', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip16 = '1108041282227027';
+    $path = tulisDumpLama(str_replace('198009082003122003', $nip16, sqlDumpLama()));
+
+    try {
+        $laporan = jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('pegawai')->where('nip', $nip16)->exists())->toBeTrue()
+        ->and(DB::table('user')->where('email', $nip16.'@presensi.test')->exists())->toBeTrue()
+        ->and(DB::table('pegawai')->count())->toBe(2)
+        ->and(DB::table('user')->count())->toBe(2)
+        ->and($laporan->jumlahBuang('NIP tidak valid'))->toBe(1); // baris header presensi
+});
+
+test('NIP di skip-list dilewati beserta seluruh riwayatnya', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nipBlkm = '199302032022032010';
+    $path = tulisDumpLama(str_replace('199302032022032001', $nipBlkm, sqlDumpLama()));
+
+    try {
+        $laporan = jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($laporan->jumlahBuang('NIP dilewati'))->toBe(1)
+        ->and(DB::table('pegawai')->where('nip', $nipBlkm)->exists())->toBeFalse()
+        ->and(DB::table('user')->where('email', $nipBlkm.'@presensi.test')->exists())->toBeFalse()
+        ->and(DB::table('presensi')->join('pegawai', 'pegawai.id', '=', 'presensi.id_pegawai')
+            ->where('pegawai.nip', $nipBlkm)->count())->toBe(0)
+        ->and(DB::table('pengajuan')->join('pegawai', 'pegawai.id', '=', 'pengajuan.id_pegawai')
+            ->where('pegawai.nip', $nipBlkm)->count())->toBe(0)
+        ->and(DB::table('konfigurasi_jam_kerja')->join('pegawai', 'pegawai.id', '=', 'konfigurasi_jam_kerja.id_pegawai')
+            ->where('pegawai.nip', $nipBlkm)->count())->toBe(0)
+        ->and(DB::table('pegawai')->count())->toBe(1)
+        ->and(DB::table('user')->count())->toBe(1);
+});
+
+test('pegawai yang sudah ada tidak dibuatkan user baru dan departemennya tidak dibuat ulang', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nipA = '199302032022032001';
+    Pegawai::factory()->create(['nip' => $nipA]);
+
+    // Pegawai A (sudah ada) di dump memakai departemen D999 yang tidak ada di database baru.
+    $sql = str_replace(
+        "INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES\n('D001', 'Umum');",
+        "INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES\n('D001', 'Umum'),\n('D999', 'Departemen Lama');",
+        sqlDumpLama()
+    );
+    $sql = str_replace(
+        "('{$nipA}', 'Budi Santoso', 'Staf', 'budi.jpg', 'D001', '08123456789'",
+        "('{$nipA}', 'Budi Santoso', 'Staf', 'budi.jpg', 'D999', '08123456789'",
+        $sql
+    );
+    $path = tulisDumpLama($sql);
+
+    try {
+        $laporan = jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('departemen')->where('kode', 'D999')->exists())->toBeFalse()
+        ->and(DB::table('departemen')->where('kode', 'D001')->exists())->toBeTrue()
+        ->and($laporan->jumlahBuang('departemen tidak dipakai pegawai baru'))->toBe(1)
+        ->and(DB::table('user')->where('email', $nipA.'@presensi.test')->exists())->toBeFalse()
+        ->and(DB::table('pegawai')->where('nip', $nipA)->count())->toBe(1)
+        ->and(DB::table('pegawai')->count())->toBe(2); // A existing + B baru
+});
+
+test('skip jadwal tidak menulis jadwal baru tetapi tetap memakai jadwal dump untuk validasi shift', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip = '111111111111111111';
+    $senin = now()->startOfWeek()->toDateString();
+
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES
+('D001', 'Umum');
+
+INSERT INTO `jam_kerja` (`kode_jam_kerja`, `nama_jam_kerja`, `awal_jam_masuk`, `jam_masuk`, `akhir_jam_masuk`, `jam_pulang`) VALUES
+('JK01', 'Pagi', '07:30:00', '08:00:00', '08:30:00', '17:00:00');
+
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Sabtu', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+
+INSERT INTO `konfigurasi_jamkerja` (`nip`, `hari`, `kode_jam_kerja`) VALUES
+('{$nip}', 'Sabtu', 'JK01');
+
+INSERT INTO `pengajuan_cuti` (`kode_cuti`, `nip`, `tgl_cuti_dari`, `tgl_cuti_sampai`, `status`, `kode_cutii`, `keterangan`, `doc_sid`, `status_approved`) VALUES
+('CU-1', '{$nip}', '{$senin}', '{$senin}', 'c', 'C01', 'Cuti Senin', NULL, '1');
+
+INSERT INTO `presensi` (`id`, `nip`, `tgl_presensi`, `jam_in`, `jam_out`, `foto_in`, `foto_out`, `lokasi_in`, `lokasi_out`, `kode_jam_kerja`, `status`, `kode_cuti`) VALUES
+(1, '{$nip}', '{$senin}', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'c', 'CU-1');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $laporan = jalankanEtl($path, skipJadwal: true);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('konfigurasi_jam_kerja')->count())->toBe(0)
+        ->and($laporan->jumlahTabel('konfigurasi_jam_kerja', true))->toBe(0)
+        ->and($laporan->jumlahBuang('jadwal baru dilewati'))->toBe(1)
+        // Jadwal dump (hanya Sabtu) tetap dipakai: Senin tanpa shift → baris cuti dibuang.
+        ->and($laporan->jumlahBuang('non-hadir tanpa shift'))->toBe(1)
+        ->and(DB::table('presensi')->count())->toBe(0);
 });
