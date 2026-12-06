@@ -13,7 +13,7 @@ nilai rahasia di dokumen ini; isi langsung di environment produksi.
 - [ ] `DB_CONNECTION=mysql`, kredensial DB produksi kuat dan tidak memakai user `root`
 - [ ] `APP_KEY` sudah digenerate di server produksi; jangan menyalin `.env` lokal
 - [ ] `HASH_DRIVER=argon2id_bcrypt` dan `HASH_REHASH_ON_LOGIN=true`
-- [ ] `PEGAWAI_DEFAULT_PASSWORD` tidak dibiarkan `123456` setelah go-live
+- [ ] `PEGAWAI_DEFAULT_PASSWORD` hanya dipakai saat akun dibuat/direset; mengganti nilainya **tidak** mengubah hash akun yang sudah ada
 
 Setelah mengubah `.env`:
 
@@ -70,6 +70,14 @@ mysqldump --single-transaction --routines --triggers \
 - [ ] `php artisan db:seed --class=HariLiburSeeder --force` bila hari libur belum ada
 - [ ] Jangan pernah menjalankan dump SQL lama dari sistem lama ke repo/server baru
 - [ ] Foto absen dan lampiran tetap di `storage/app/private`
+- [ ] Impor data lama (bila memakai dump `presensigps`): uji dulu
+      `php artisan presensi:import-lama --path=... --since=2026-01-01 --dry-run`,
+      cocokkan laporannya, lalu eksekusi dengan `--skip-jadwal` bila jadwal
+      database baru sudah final (lihat [`etl-runbook.md`](etl-runbook.md))
+- [ ] Setelah ETL: tidak ada `user` tanpa `pegawai` (kecuali admin/akun uji),
+      dan jumlah `konfigurasi_jam_kerja` tidak bertambah bila memakai `--skip-jadwal`
+- [ ] Aktifkan akun ketua yang berhak menyetujui pengajuan:
+      `php artisan ketua:aktifkan <email>`
 
 ## 5. TUKIN
 
@@ -89,14 +97,18 @@ mysqldump --single-transaction --routines --triggers \
 - [ ] Password admin lama/dump lama tidak dipakai lagi
 - [ ] Akun pegawai hasil ETL memakai password awal yang sudah ditetapkan,
       lalu diwajibkan ganti di luar aplikasi
-- [ ] Audit akun yang masih memakai password default:
+- [ ] **Jangan jalankan `php artisan pegawai:set-password-default` di production
+      setelah ETL** — perintah itu mengatur ulang SEMUA akun pegawai dan menimpa
+      password yang sudah diganti. Perintah ini hanya untuk akun warisan run ETL
+      lama, sebelum pegawai memakai sistem.
+- [ ] Audit akun yang masih memakai password default (read-only, tidak mengubah apa pun):
 
 ```bash
-php artisan pegawai:set-password-default --force
+php artisan tinker --execute 'echo App\Models\User::where("role", "pegawai")->get()->filter(fn ($u) => Illuminate\Support\Facades\Hash::check("123456", $u->password))->count();'
 ```
 
-- [ ] Setelah semua pegawai mengganti password, pertimbangkan menonaktifkan
-      atau mengganti nilai `PEGAWAI_DEFAULT_PASSWORD`
+- [ ] Setelah semua pegawai mengganti password, pertimbangkan mengganti nilai
+      `PEGAWAI_DEFAULT_PASSWORD` (hanya memengaruhi akun/reset berikutnya)
 
 ## 7. Pemeriksaan akhir
 

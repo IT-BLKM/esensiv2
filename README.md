@@ -33,8 +33,8 @@ dengan aturan PNS, serta monitoring dan laporan kehadiran.
 | Area | Isi |
 |---|---|
 | **Presensi** | Absen masuk/keluar dengan foto (webcam), **wajah wajib terdeteksi**, koordinat GPS otomatis, cek radius kantor di server, kamera & tombol absen terlihat tanpa scroll |
-| **Jadwal kerja** | Master shift + penugasan per hari per pegawai (Senin–Minggu) + **hari libur nasional** yang tidak dihitung hari kerja |
-| **Cuti & pengajuan** | Tahunan, Bersalin, Alasan Penting, Besar + Sakit/DL; kuota 12 hari/tahun + tabungan 2 tahun (maks 24 hari); hari libur tidak mengurangi kuota; pegawai dapat membatalkan pengajuan pending; approval dalam transaksi |
+| **Jadwal kerja** | Master shift + penugasan per hari per pegawai (Senin–Minggu) + **hari libur nasional** yang tidak dihitung hari kerja + **WFH bergilir** per kelompok pegawai |
+| **Cuti & pengajuan** | Tahunan, Bersalin, Alasan Penting, Besar, Sakit (termasuk rawat inap), Izin + DL; kuota tahunan + tabungan 2 tahun; hari libur tidak mengurangi kuota; pegawai dapat membatalkan pengajuan pending; approval dalam transaksi |
 | **Monitoring** | Kehadiran harian, peta koordinat, rekap keterlambatan bulanan/tahunan |
 | **Laporan** | Laporan bulanan per pegawai/semua pegawai, TL/PSW per hari, penanda `H!` untuk TL yang diganti, ekspor **PDF/Excel A4 portrait** dengan header Kemenkes |
 | **TUKIN** | Rekap & rincian potongan tunjangan kinerja, nominal opsional per jabatan, kunci periode payroll, koreksi ber-audit, slip/berita acara PDF, rekap per departemen + tren 12 bulan, halaman TUKIN pegawai, aturan TL/PSW dapat diedit admin |
@@ -47,7 +47,7 @@ dengan aturan PNS, serta monitoring dan laporan kehadiran.
 - **PHP 8.5** (minimal 8.3) + ekstensi: `pdo_mysql`, `mbstring`, `dom`, `fileinfo`, `openssl`, `curl`
 - **Composer 2**
 - **MariaDB 11** (atau MySQL 8)
-- **Node.js 20+** & npm (untuk build asset Vite)
+- **Node.js 20.19+** (atau 22.12+) & npm (untuk build asset Vite)
 - **GitHub CLI** (`gh`) — untuk alur issue/PR tim
 
 Cek kesiapan mesin:
@@ -84,12 +84,15 @@ php artisan serve          # http://127.0.0.1:8000
 ### Akun demo (hanya non-produksi)
 
 `php artisan migrate --seed` mengisi master data + 50 pegawai dengan riwayat presensi
-tiga bulan. Password semua akun demo: `password`.
+tiga bulan (termasuk satu akun ketua dan satu akun uji tanpa data pegawai).
+Password semua akun demo: `password`.
 
 | Akun | Peran |
 |---|---|
 | `admin@esensi.test` | Admin |
-| `pegawai@esensi.test` … `pegawai50@esensi.test` | Pegawai |
+| `pegawai@esensi.test` … `pegawai49@esensi.test` | Pegawai |
+| `pegawai50@esensi.test` | Ketua (tetap tertaut ke data pegawai) |
+| `tanpa-pegawai@esensi.test` | Akun uji tanpa data pegawai |
 
 Di produksi `db:seed` **hanya** mengisi master data (departemen, shift, cuti, hari
 libur, aturan TUKIN) tanpa akun demo. Buat admin pertama dengan
@@ -117,9 +120,10 @@ isi nilai produksi yang sebenarnya lewat menu Konfigurasi atau `.env`.
 |---|---|
 | `php artisan migrate --seed` | Bangun database + data awal |
 | `php artisan admin:create <email>` | Buat/reset akun admin pertama (produksi) |
-| `php artisan pegawai:set-password-default` | Reset password awal seluruh akun pegawai |
+| `php artisan ketua:aktifkan <email>` | Jadikan akun pegawai sebagai ketua penyetuju pengajuan |
+| `php artisan pegawai:set-password-default` | Reset password awal seluruh akun pegawai — **jangan dijalankan di production** setelah pegawai mengganti password |
 | `php artisan cuti:rollover-tahunan` | Rollover tabungan cuti tahunan (idempotent) |
-| `php artisan presensi:import-lama` | Impor data lama presensigps (lihat runbook ETL) |
+| `php artisan presensi:import-lama` | Impor data lama presensigps; pakai `--dry-run` dulu dan `--skip-jadwal` bila jadwal database sudah final (lihat runbook ETL) |
 | `php artisan serve` | Server development |
 | `npm run dev` | Vite watch (hot reload asset) |
 | `npm run build` | Build asset untuk produksi |
@@ -201,6 +205,7 @@ git push && gh pr create --fill --base main       # buka PR
 | [`docs/checklist-rilis.md`](docs/checklist-rilis.md) | Checklist keamanan dan verifikasi sebelum produksi |
 | [`docs/migrasi-data-awal.md`](docs/migrasi-data-awal.md) | Alur go-live tanpa dump lama: master, hari libur, saldo cuti, TUKIN |
 | [`docs/etl-runbook.md`](docs/etl-runbook.md) | Langkah impor data lama presensigps (issue #56) |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Pola kode yang dipakai ulang (contoh CRUD, Action, FormRequest, test minimal) |
 | [Issues](https://github.com/IT-BLKM/esensiv2/issues) | Daftar tugas pengembangan dalam 9 fase (Fase 0–8) |
 
 ---

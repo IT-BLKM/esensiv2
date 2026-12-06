@@ -1,7 +1,10 @@
 # Migrasi Data Awal Produksi (Manual)
 
-Panduan ini untuk go-live **1 Desember 2026** ketika database aplikasi lama tidak
-bisa dipakai langsung. Semua data historis dimasukkan admin lewat aplikasi.
+Panduan ini untuk go-live ketika database aplikasi lama **tidak** bisa dipakai
+langsung dan data historis dimasukkan admin lewat aplikasi. Bila dump
+`presensigps` masih tersedia, jalur utama adalah **ETL otomatis** di
+[`etl-runbook.md`](etl-runbook.md) — panduan ini menjadi cadangan/manual untuk
+data yang tidak tercakup ETL.
 
 ## Yang sudah tersedia
 
@@ -15,6 +18,7 @@ bisa dipakai langsung. Semua data historis dimasukkan admin lewat aplikasi.
 | Aturan tingkat potongan TUKIN (TL/PSW) | menu **Aturan TUKIN**; default sudah di-seed dari `config/tunjangan.php` |
 | Nominal dasar TUKIN per jabatan (opsional) | menu **Nominal TUKIN** |
 | Kunci periode payroll TUKIN | halaman **TUKIN** → Kunci periode |
+| Presensi & pengajuan historis dari sistem lama | ETL `presensi:import-lama` (lihat [`etl-runbook.md`](etl-runbook.md)) bila dump tersedia |
 
 Hari libur dan akhir pekan **tidak** dihitung sebagai hari kerja. Approval
 pengajuan hanya membuat baris presensi pada hari kerja.
@@ -25,7 +29,7 @@ pengajuan hanya membuat baris presensi pada hari kerja.
    ```bash
    php artisan migrate --force
    php artisan db:seed --force
-   php artisan admin:create
+   php artisan admin:create admin@domain-resmi
    ```
    Di produksi `db:seed` hanya mengisi master data, hari libur, dan aturan
    default TUKIN; akun demo tidak dibuat.
@@ -47,10 +51,10 @@ pengajuan hanya membuat baris presensi pada hari kerja.
 
 4. **Isi saldo awal cuti tahunan**
    - Buka **Saldo Cuti**.
-   - Untuk setiap pegawai, isi tabungan tahun lalu (2025) dan dua tahun lalu
-     (2024). Maksimal 6 hari per tahun sumber.
-   - Angka ini adalah tabungan, bukan pemakaian. Pemakaian 2026 dihitung dari
-     pengajuan yang disetujui.
+   - Untuk setiap pegawai, isi tabungan tahun lalu (Y-1) dan dua tahun lalu
+     (Y-2). Maksimal 6 hari per tahun sumber.
+   - Angka ini adalah tabungan, bukan pemakaian. Pemakaian tahun berjalan dihitung
+     dari pengajuan yang disetujui.
 
 5. **Input cuti/sakit/DL/izin historis**
    - Buka **Pengajuan** → **Buat pengajuan pegawai**.
@@ -75,7 +79,7 @@ pengajuan hanya membuat baris presensi pada hari kerja.
      presensi.
    - Halaman TUKIN: rekap, rincian TL/PSW, rekap departemen, dan tren 12 bulan
      tampil. Coba slip PDF satu pegawai.
-   - Setelah 1 Januari 2027, command rollover otomatis membuat tabungan 2026.
+   - Setelah 1 Januari tahun berikutnya, command rollover otomatis membuat tabungan tahun yang baru selesai.
 
 ## Periode payroll TUKIN
 
@@ -104,11 +108,10 @@ pengajuan hanya membuat baris presensi pada hari kerja.
 
 ## Batasan penting
 
-- **Presensi harian biasa tidak ikut dimasukkan** oleh alur cuti/sakit/DL.
-  Jika database lama tidak bisa dipakai dan laporan presensi harian Jan–Nov
-  2026 tetap dibutuhkan, data itu harus diimpor terpisah (ETL/CSV) atau
-  direkonstruksi manual. Aplikasi saat ini belum menyediakan form input
-  presensi harian massal dari admin.
+- **Presensi harian biasa**: bila dump lama tersedia, impor lewat ETL
+  (`php artisan presensi:import-lama`, lihat [`etl-runbook.md`](etl-runbook.md)).
+  Bila tidak, data presensi Jan–Nov harus direkonstruksi manual atau lewat CSV;
+  aplikasi belum menyediakan form input presensi harian massal dari admin.
 - **Tidak ada impor massal** untuk pengajuan. Satu pengajuan mewakili satu
   rentang tanggal; untuk puluhan pegawai, input dilakukan bertahap.
 - Jika saldo awal diisi setelah pengajuan historis, angka saldo tidak berubah

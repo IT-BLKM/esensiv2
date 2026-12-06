@@ -27,18 +27,19 @@ main  ──── branch "utama", SELALU dalam keadaan bisa dijalankan. TIDAK B
 
 ```bash
 # 1. Clone repo (sekali di awal)
-git clone https://github.com/ORG-NAMA-REPO.git
-cd NAMA-REPO
+git clone https://github.com/IT-BLKM/esensiv2.git
+cd esensiv2
 
 # 2. Pasang dependency (Pint, PHPStan, Pest, dll — sudah terkunci di composer.lock)
 composer install
+npm install
 
 # 3. Siapkan file environment (JANGAN pernah di-commit)
 cp .env.example .env
 php artisan key:generate
 
 # 4. Verifikasi semuanya sehat
-vendor/bin/pest        # minimal harus jalan (boleh 0 test di awal)
+vendor/bin/pest        # seluruh test harus lulus
 vendor/bin/pint --test # harus hijau
 ```
 
