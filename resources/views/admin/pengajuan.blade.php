@@ -26,6 +26,7 @@
                         <option value="" @selected($status === null)>Semua status</option>
                         <option value="pending" @selected($status === 'pending')>Menunggu</option>
                         <option value="approved" @selected($status === 'approved')>Disetujui</option>
+                        <option value="ditangguhkan" @selected($status === 'ditangguhkan')>Ditangguhkan</option>
                         <option value="rejected" @selected($status === 'rejected')>Ditolak</option>
                     </select>
                     @error('status')
@@ -108,6 +109,7 @@
                             $labelStatus = match ($item->status) {
                                 'pending' => 'Menunggu',
                                 'approved' => 'Disetujui',
+                                'ditangguhkan' => 'Ditangguhkan',
                                 'rejected' => 'Ditolak',
                                 default => ucfirst($item->status),
                             };
@@ -115,6 +117,7 @@
                             $variantStatus = match ($item->status) {
                                 'approved' => 'success',
                                 'rejected' => 'danger',
+                                'ditangguhkan' => 'info',
                                 default => 'warning',
                             };
 

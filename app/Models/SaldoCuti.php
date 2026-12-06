@@ -26,5 +26,16 @@ class SaldoCuti extends Model
         'id_cuti',
         'tahun_sumber',
         'saldo',
+        'ditangguhkan',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'ditangguhkan' => 'boolean',
+        ];
+    }
 }

@@ -112,6 +112,10 @@
                 Sisa kuota tahun {{ $tahunTampil }}: <strong class="text-gray-700">{{ $ringkasTahunan['sisaKuota'] }} hari</strong>;
                 maksimal terbawa ke {{ $tahunTampil + 1 }}: <strong class="text-gray-700">{{ $ringkasTahunan['maksBawaTahunDepan'] }} hari</strong>.
                 Total tersedia termasuk tabungan: <strong class="text-gray-700">{{ $ringkasTahunan['totalTersedia'] }} hari</strong>.
+                @if ($ringkasTahunan['ditangguhkan'] > 0)
+                    Sedang ditangguhkan <strong class="text-gray-700">{{ $ringkasTahunan['ditangguhkan'] }} hari</strong>
+                    dan dibawa penuh ke {{ $tahunTampil + 1 }}.
+                @endif
             </p>
         @endif
 

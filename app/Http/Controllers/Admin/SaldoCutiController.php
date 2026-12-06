@@ -42,6 +42,7 @@ class SaldoCutiController extends Controller
 
         $saldo = SaldoCuti::query()
             ->where('id_cuti', $cuti->id)
+            ->where('ditangguhkan', false)
             ->whereIn('tahun_sumber', [$tahun - 1, $tahun - 2])
             ->get()
             ->groupBy('id_pegawai');
@@ -81,6 +82,7 @@ class SaldoCutiController extends Controller
         $saldo = SaldoCuti::query()
             ->where('id_pegawai', $pegawai->id)
             ->where('id_cuti', $cuti->id)
+            ->where('ditangguhkan', false)
             ->whereIn('tahun_sumber', [$tahun - 1, $tahun - 2])
             ->pluck('saldo', 'tahun_sumber');
 

@@ -91,9 +91,10 @@ id_pegawai       → pegawai.id
 id_cuti          → cuti.id
 tahun_sumber     int               -- tahun asal tabungan (sisa kuota tahun X)
 saldo            int               -- sisa tabungan tahun itu (max = maks_bawa)
+ditangguhkan     boolean default false -- baris penangguhan (#176): dibawa penuh tanpa batas maks_bawa
 created_at       datetime
 updated_at       datetime
-UNIQUE(id_pegawai, id_cuti, tahun_sumber)
+UNIQUE(id_pegawai, id_cuti, tahun_sumber, ditangguhkan)  -- baris biasa + baris ditangguhkan boleh sejajar
 
 pengajuan
 -----
@@ -106,10 +107,12 @@ jenis            enum('cuti','sakit','dl')
 mode_dl          enum('full','setengah') nullable   -- NULL lama = full
 keterangan       varchar(255)
 lampiran         varchar(255) nullable             -- wajib diisi via validasi utk sakit & alasan penting
-status           enum('pending','approved','rejected')
+status           enum('pending','approved','rejected','ditangguhkan')
 disetujui_oleh   → user.id nullable                -- approver = user (admin), bukan pegawai
 disetujui_pada   datetime nullable
 catatan          varchar(255) nullable             -- alasan reject / catatan admin
+ditangguhkan_pada datetime nullable                -- kapan status berubah ke ditangguhkan (#176)
+alasan_tangguh   varchar(255) nullable             -- alasan wajib penangguhan admin (#176)
 created_at       datetime
 updated_at       datetime
 CHECK ((jenis='cuti' AND id_cuti IS NOT NULL)
@@ -255,16 +258,17 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
    - Kuota 12 hari **per tahun kalender**, otomatis "reset" karena dihitung terhadap tahun berjalan — tidak ada kolom saldo tahunan yang harus di-nol-kan.
    - `tersedia(Y) = 12 + saldo(tahun_sumber Y-1) + saldo(tahun_sumber Y-2)` → **maks 24 hari**.
    - Urutan pakai: **tabungan `tahun_sumber` paling lama dulu (FIFO)** — Y-2 dulu, baru Y-1, baru kuota tahun berjalan. *(Keputusan issue #7, 2026-11-19; menggantikan rekomendasi awal "kuota tahun berjalan dulu". PP 11/2017 hanya membatasi total 12/18/24 — Pasal 311/313 — dan tidak mengatur urutan, jadi FIFO adalah kebijakan sistem.)*
-   - **Rollover tabungan (otomatis 1 Januari pukul 00.05):** `saldo(tahun_sumber=Y-1) = min(sisa kuota tahun Y-1, maks_bawa)` — diturunkan dari `kuota − jumlah baris presensi cuti tahunan tahun Y-1`.
+   - **Rollover tabungan (otomatis 1 Januari pukul 00.05):** `saldo(tahun_sumber=Y-1) = min(sisa kuota tahun Y-1, maks_bawa)` — diturunkan dari `kuota − jumlah baris presensi cuti tahunan tahun Y-1 − hari ditangguhkan tahun Y-1`.
    - Tabungan `tahun_sumber ≤ Y-2` hangus **otomatis** lewat filter query `tahun_sumber >= Y-2` — tidak perlu proses hapus.
    - Implementasi: command `cuti:rollover-tahunan` (idempotent) + `Schedule::command(...)->yearlyOn(1, 1, '00:05')`. Command yang sama juga dipanggil **lazily** dari `HitungSisaCutiAction` bila rollover tahun sebelumnya belum jalan (jaring pengaman bila cron mati saat 1 Januari).
-7. **Bersalin diambil tahun Y** → tabungan tahun Y tidak dibuat dan sisa tahunan tahun Y = 0 (hangus). **Besar:** syarat riwayat 5 tahun (query pengajuan/presensi, tidak perlu kolom). **Alasan Penting:** `kuota = null`, tidak menyentuh `saldo_cuti`.
-8. **Semua hitungan cuti diturunkan** dari baris presensi (hari kerja) + `saldo_cuti` — tidak ada angka yang disimpan di dua tempat.
-9. **Presensi in/out:** cek radius server-side (Haversine vs `config/presensi.php`), foto base64 → file privat, `UNIQUE(tgl_presensi, id_pegawai)` + transaksi anti race.
-10. **Hari pengajuan dihitung hari kerja**, bukan hari kalender (cuti Jum–Min = 1 hari kerja).
-11. **Penggantian keterlambatan (TL) hari yang sama:** hanya TL 1–30 menit yang dapat diganti. Target pulang = `jam_pulang` shift + menit terlambat; jendela pulang = target sampai target + 5 menit. TL >30 menit tidak dapat diganti dan langsung mengikuti TL2/TL3. Penggantian hanya menghapus TL; PSW tetap dihitung. Snapshot disimpan di `penggantian_keterlambatan` saat absen pulang; baris lama tanpa snapshot tetap dapat dihitung dari jam masuk/keluar. Di laporan, TL yang sudah diganti tetap tercatat sebagai `H!` tetapi tidak memotong TUKIN.
-12. **Hari libur:** tanggal di `hari_libur` bukan hari kerja. Hari libur tidak membuat baris presensi saat approve dan tidak dihitung alpa pada laporan. Admin mengelola lewat menu **Hari Libur**; halaman memberi peringatan bila tahun berjalan belum punya hari libur.
-13. **TUKIN — dasar perhitungan:** satu baris presensi `hadir` menghasilkan paling banyak satu tingkat TL dan satu tingkat PSW. Tingkat dan persentase dibaca dari `tunjangan_tingkat`; bila tabel kosong, fallback ke `config/tunjangan.php` (TL1–TL3, PSW1–PSW4). Baris tanpa jam masuk dianggap TL3; baris tanpa jam keluar setelah shift berakhir dianggap PSW4. Shift yang masuk `PRESENSI_KODE_JAM_KERJA_DIABAIKAN` (default `JK03`) dan DL setengah hari tidak dihitung.
-14. **TUKIN — nominal & koreksi:** `tukin_nominal` menyimpan nominal dasar per **jabatan** dan bersifat opsional. Bila diisi, potongan rupiah = `nominal × totalPersenAkhir / 100`; bila kosong, laporan hanya menampilkan persentase. `tukin_koreksi` menambah/mengurangi persentase dengan alasan, pembuat, dan waktu; koreksi tidak dihapus, pembatalan dilakukan dengan koreksi bernilai berlawanan. Total akhir = TL + PSW + koreksi.
-15. **TUKIN — kunci periode:** `tukin_periode` menyimpan status kunci per bulan. Saat terkunci, presensi baru, approval, dan pembatalan approval yang menyentuh bulan tersebut ditolak; koreksi TUKIN tetap diizinkan karena ber-audit. Admin dapat membuka kunci dari halaman TUKIN.
-16. **Keluaran TUKIN:** rekap semua pegawai, rincian per tanggal, rekap per departemen, tren 12 bulan, slip/berita acara per pegawai (PDF), serta ekspor PDF/Excel A4 portrait dengan header Kemenkes. Halaman TUKIN pegawai hanya menampilkan data milik sendiri.
+7. **Bersalin diambil tahun Y** → tabungan tahun Y tidak dibuat dan sisa tahunan tahun Y = 0 (hangus). **Besar:** syarat masa kerja 5 tahun sejak TMT pegawai (#175). **Alasan Penting:** `kuota = null`, tidak menyentuh `saldo_cuti`.
+8. **Penangguhan Cuti Tahunan (admin, #176):** pengajuan C01 induk berstatus `approved` dapat diubah ke `ditangguhkan` (alasan wajib) selama periode belum lewat dan TUKIN belum terkunci. Baris presensi dihapus; hari kerjanya dicatat ke `saldo_cuti(ditangguhkan=true)` tahun asal — dibawa **penuh** ke tahun depan tanpa batas `maks_bawa`, sehingga `tersedia(Y+1) = 12 + saldo biasa + saldo ditangguhkan`. Sisa kuota + rollover tahun asal ikut dikurangi (dihitung sebagai pemakaian) supaya tidak dobel. Pengembalian ke `approved` membatalkan penangguhan: presensi dibuat ulang (bila tidak ada bentrok) dan baris ditangguhkan dihitung ulang — angka selalu diturunkan ulang dari pengajuan, bukan akumulasi.
+9. **Semua hitungan cuti diturunkan** dari baris presensi (hari kerja) + `saldo_cuti` — tidak ada angka yang disimpan di dua tempat.
+10. **Presensi in/out:** cek radius server-side (Haversine vs `config/presensi.php`), foto base64 → file privat, `UNIQUE(tgl_presensi, id_pegawai)` + transaksi anti race.
+11. **Hari pengajuan dihitung hari kerja**, bukan hari kalender (cuti Jum–Min = 1 hari kerja).
+12. **Penggantian keterlambatan (TL) hari yang sama:** hanya TL 1–30 menit yang dapat diganti. Target pulang = `jam_pulang` shift + menit terlambat; jendela pulang = target sampai target + 5 menit. TL >30 menit tidak dapat diganti dan langsung mengikuti TL2/TL3. Penggantian hanya menghapus TL; PSW tetap dihitung. Snapshot disimpan di `penggantian_keterlambatan` saat absen pulang; baris lama tanpa snapshot tetap dapat dihitung dari jam masuk/keluar. Di laporan, TL yang sudah diganti tetap tercatat sebagai `H!` tetapi tidak memotong TUKIN.
+13. **Hari libur:** tanggal di `hari_libur` bukan hari kerja. Hari libur tidak membuat baris presensi saat approve dan tidak dihitung alpa pada laporan. Admin mengelola lewat menu **Hari Libur**; halaman memberi peringatan bila tahun berjalan belum punya hari libur.
+14. **TUKIN — dasar perhitungan:** satu baris presensi `hadir` menghasilkan paling banyak satu tingkat TL dan satu tingkat PSW. Tingkat dan persentase dibaca dari `tunjangan_tingkat`; bila tabel kosong, fallback ke `config/tunjangan.php` (TL1–TL3, PSW1–PSW4). Baris tanpa jam masuk dianggap TL3; baris tanpa jam keluar setelah shift berakhir dianggap PSW4. Shift yang masuk `PRESENSI_KODE_JAM_KERJA_DIABAIKAN` (default `JK03`) dan DL setengah hari tidak dihitung.
+15. **TUKIN — nominal & koreksi:** `tukin_nominal` menyimpan nominal dasar per **jabatan** dan bersifat opsional. Bila diisi, potongan rupiah = `nominal × totalPersenAkhir / 100`; bila kosong, laporan hanya menampilkan persentase. `tukin_koreksi` menambah/mengurangi persentase dengan alasan, pembuat, dan waktu; koreksi tidak dihapus, pembatalan dilakukan dengan koreksi bernilai berlawanan. Total akhir = TL + PSW + koreksi.
+16. **TUKIN — kunci periode:** `tukin_periode` menyimpan status kunci per bulan. Saat terkunci, presensi baru, approval, dan pembatalan approval yang menyentuh bulan tersebut ditolak; koreksi TUKIN tetap diizinkan karena ber-audit. Admin dapat membuka kunci dari halaman TUKIN.
+17. **Keluaran TUKIN:** rekap semua pegawai, rincian per tanggal, rekap per departemen, tren 12 bulan, slip/berita acara per pegawai (PDF), serta ekspor PDF/Excel A4 portrait dengan header Kemenkes. Halaman TUKIN pegawai hanya menampilkan data milik sendiri.

@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Cuti\HitungSisaCutiAction;
 use App\Actions\Pengajuan\ApprovePengajuanAction;
+use App\Actions\Pengajuan\BatalkanTangguhanPengajuanAction;
 use App\Actions\Pengajuan\CancelApprovalPengajuanAction;
 use App\Actions\Pengajuan\CariPengajuanAdminAction;
 use App\Actions\Pengajuan\CreatePengajuanAction;
 use App\Actions\Pengajuan\DaftarHariKerjaAction;
 use App\Actions\Pengajuan\RejectPengajuanAction;
+use App\Actions\Pengajuan\TangguhkanPengajuanAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DaftarPengajuanAdminRequest;
 use App\Http\Requests\SetujuiPengajuanRequest;
 use App\Http\Requests\StorePengajuanAdminRequest;
+use App\Http\Requests\TangguhkanPengajuanRequest;
 use App\Http\Requests\TolakPengajuanRequest;
 use App\Models\Cuti;
 use App\Models\Pegawai;
@@ -166,9 +169,20 @@ class PengajuanController extends Controller
             ? []
             : ($daftarHariKerja)($pengajuan->pegawai, $mulai, $selesai);
 
+        // Penangguhan (#176): hanya C01 induk yang masih approved dan belum
+        // melewati periode berjalan.
+        $bolehTangguhkan = $pengajuan->status === 'approved'
+            && $pengajuan->jenis === 'cuti'
+            && $pengajuan->cuti?->kode === Cuti::KODE_TAHUNAN
+            && $pengajuan->id_pengajuan_induk === null
+            && $selesai->gte(
+                CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->startOfDay(),
+            );
+
         return view('admin.pengajuan-show', [
             'pengajuan' => $pengajuan,
             'hariKerja' => $hariKerja,
+            'bolehTangguhkan' => $bolehTangguhkan,
             'peringatanC03' => $this->peringatanC03($pengajuan, $hariKerja, $hitungSisaCuti),
             'jumlahPresensiTerkait' => Presensi::query()
                 ->where('id_pengajuan', $pengajuan->id)
@@ -222,6 +236,46 @@ class PengajuanController extends Controller
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
             ->with('success', "Persetujuan dibatalkan. {$hasil['jumlahPresensiDihapus']} baris presensi dihapus.");
+    }
+
+    /**
+     * Tangguhkan pengajuan Cuti Tahunan approved (#176): hari cutinya
+     * dibawa penuh ke tahun berikutnya lewat saldo ditangguhkan.
+     */
+    public function tangguhkan(
+        TangguhkanPengajuanRequest $request,
+        Pengajuan $pengajuan,
+        TangguhkanPengajuanAction $tangguhkan,
+    ): RedirectResponse {
+        /** @var User $user */
+        $user = $request->user();
+        $hasil = $tangguhkan($user, $pengajuan, (string) $request->validated('alasan'));
+
+        return redirect()->route('admin.pengajuan.show', $pengajuan)
+            ->with(
+                'success',
+                "Pengajuan ditangguhkan. {$hasil['jumlahHari']} hari kerja dibawa penuh ke tahun berikutnya "
+                ."dan {$hasil['jumlahPresensiDihapus']} baris presensi dihapus.",
+            );
+    }
+
+    /**
+     * Kembalikan pengajuan yang sedang ditangguhkan ke approved (#176).
+     */
+    public function batalTangguhan(
+        Request $request,
+        Pengajuan $pengajuan,
+        BatalkanTangguhanPengajuanAction $batalTangguhan,
+    ): RedirectResponse {
+        /** @var User $user */
+        $user = $request->user();
+        $hasil = $batalTangguhan($user, $pengajuan);
+
+        return redirect()->route('admin.pengajuan.show', $pengajuan)
+            ->with(
+                'success',
+                "Pengajuan dikembalikan ke status disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat ulang.",
+            );
     }
 
     /**

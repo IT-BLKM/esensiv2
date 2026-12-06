@@ -3,6 +3,7 @@
         $labelStatus = match ($pengajuan->status) {
             'pending' => 'Menunggu',
             'approved' => 'Disetujui',
+            'ditangguhkan' => 'Ditangguhkan',
             'rejected' => 'Ditolak',
             default => ucfirst($pengajuan->status),
         };
@@ -10,6 +11,7 @@
         $variantStatus = match ($pengajuan->status) {
             'approved' => 'success',
             'rejected' => 'danger',
+            'ditangguhkan' => 'info',
             default => 'warning',
         };
 
@@ -89,6 +91,24 @@
                             {{ $pengajuan->catatan ?? '—' }}
                         </dd>
                     </div>
+                    @if ($pengajuan->status === 'ditangguhkan')
+                        <div class="flex items-start justify-between gap-4 py-3">
+                            <dt class="text-gray-600">Penangguhan</dt>
+                            <dd class="text-right font-medium text-gray-900">
+                                @if ($pengajuan->ditangguhkan_pada !== null)
+                                    {{ $pengajuan->ditangguhkan_pada->locale('id')->translatedFormat('d M Y H:i') }}
+                                @else
+                                    —
+                                @endif
+                                <span class="block text-xs font-normal text-gray-600">
+                                    Alasan: {{ $pengajuan->alasan_tangguh ?? '—' }}
+                                </span>
+                                <span class="block text-xs font-normal text-gray-600">
+                                    Hari cuti dibawa penuh ke tahun berikutnya dan tidak hangus.
+                                </span>
+                            </dd>
+                        </div>
+                    @endif
                     <div class="flex items-start justify-between gap-4 py-3 last:pb-0">
                         <dt class="text-gray-600">Diputuskan</dt>
                         <dd class="text-right font-medium text-gray-900">

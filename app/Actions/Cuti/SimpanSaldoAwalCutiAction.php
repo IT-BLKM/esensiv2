@@ -33,6 +33,7 @@ class SimpanSaldoAwalCutiAction
                         'id_pegawai' => $pegawai->id,
                         'id_cuti' => $cuti->id,
                         'tahun_sumber' => $tahunSumber,
+                        'ditangguhkan' => false,
                     ],
                     ['saldo' => max(0, min((int) $saldo, $maksBawa))],
                 );

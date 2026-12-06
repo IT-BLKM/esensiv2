@@ -23,7 +23,7 @@ class DaftarPengajuanAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected'])],
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected', 'ditangguhkan'])],
             'id_pegawai' => ['nullable', 'integer', 'exists:pegawai,id'],
             'tanggal_dari' => ['nullable', 'date_format:Y-m-d'],
             'tanggal_sampai' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:tanggal_dari'],

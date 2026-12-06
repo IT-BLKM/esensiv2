@@ -11,7 +11,8 @@ use Carbon\CarbonImmutable;
  * Satu pintu aturan sisa cuti PNS per pegawai, per jenis, per tahun.
  *
  * - C01 Cuti Tahunan: kuota tahunan + tabungan Y-1/Y-2 (FIFO), lihat
- *   HitungSisaTahunanAction.
+ *   HitungSisaTahunanAction. Hari yang ditangguhkan admin (#176) ikut
+ *   mengurangi sisa tahun berjalan dan dibawa penuh ke tahun depan.
  * - C02 Cuti Bersalin: memakai kuota sendiri; bila diambil, kuota C01 tahun
  *   itu hangus.
  * - C03 Cuti Alasan Penting: berdiri sendiri, tidak mengurangi jenis lain.
@@ -46,7 +47,8 @@ class HitungSisaCutiAction
      *     maksHari: int|null,
      *     terpakai: int,
      *     sisaKuota: int|null,
-     *     tabungan: list<array{tahun_sumber: int, saldo: int, terpakai: int, sisa: int}>,
+     *     tabungan: list<array{tahun_sumber: int, saldo: int, terpakai: int, sisa: int, ditangguhkan: bool}>,
+     *     ditangguhkan: int,
      *     totalTersedia: int|null,
      *     maksBawaTahunDepan: int,
      *     kuotaHangus: bool,
@@ -85,6 +87,7 @@ class HitungSisaCutiAction
                 'tabungan' => [],
                 // Batas per pengajuan, bukan sisa tahunan (#174).
                 'totalTersedia' => $maksHari,
+                'ditangguhkan' => 0,
                 'maksBawaTahunDepan' => 0,
                 'kuotaHangus' => false,
                 'memenuhiSyarat' => true,
@@ -116,6 +119,7 @@ class HitungSisaCutiAction
             'terpakai' => $terpakai,
             'sisaKuota' => $sisaKuota,
             'tabungan' => [],
+            'ditangguhkan' => 0,
             'totalTersedia' => $totalTersedia,
             'maksBawaTahunDepan' => 0,
             'kuotaHangus' => false,

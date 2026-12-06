@@ -12,10 +12,13 @@ use App\Models\SaldoCuti;
  *
  * Aturan (docs/database-design.md aturan #6–#7):
  * - Kuota tahunan dari master `cuti.kuota` (12).
- * - Tabungan = `saldo_cuti` tahun_sumber Y-2 dan Y-1, masing-masing dibatasi
- *   `cuti.maks_bawa` (6). Tahun lebih lama diabaikan lewat filter, tanpa hapus.
+ * - Tabungan = `saldo_cuti` tahun_sumber Y-2 dan Y-1. Tabungan biasa
+ *   dibatasi `cuti.maks_bawa` (6); baris ditangguhkan (#176) dibawa penuh
+ *   tanpa batas. Tahun lebih lama diabaikan lewat filter, tanpa hapus.
  * - Pemakaian tahun berjalan dibebankan FIFO: tabungan paling lama dulu,
- *   baru kuota tahun berjalan.
+ *   baru kuota tahun berjalan. Hari yang sedang ditangguhkan diperlakukan
+ *   seperti pemakaian — keluar dari sisa tahun ini, masuk kembali tahun
+ *   depan lewat baris ditangguhkan — sehingga tidak terhitung dobel.
  * - Jika Cuti Bersalin (C02) diambil tahun itu, kuota tahun berjalan hangus
  *   (0), tetapi tabungan lama tetap tersedia.
  * - Rollover tahun depan = min(sisa kuota tahun berjalan, maks_bawa).
@@ -35,7 +38,8 @@ class HitungSisaTahunanAction
      *     maksHari: int|null,
      *     terpakai: int,
      *     sisaKuota: int,
-     *     tabungan: list<array{tahun_sumber: int, saldo: int, terpakai: int, sisa: int}>,
+     *     tabungan: list<array{tahun_sumber: int, saldo: int, terpakai: int, sisa: int, ditangguhkan: bool}>,
+     *     ditangguhkan: int,
      *     totalTersedia: int,
      *     maksBawaTahunDepan: int,
      *     kuotaHangus: bool,
@@ -51,20 +55,35 @@ class HitungSisaTahunanAction
         $kuotaEfektif = $kuotaHangus ? 0 : $kuota;
         $maksBawa = max(0, (int) $cuti->maks_bawa);
 
+        // Hari ditangguhkan tahun berjalan (#176): sudah tidak dipakai tahun
+        // ini, tetapi masih tercatat pada saldo_cuti tahun_sumber yang sama.
+        $ditangguhkan = (int) SaldoCuti::query()
+            ->where('id_pegawai', $pegawai->id)
+            ->where('id_cuti', $cuti->id)
+            ->where('tahun_sumber', $tahun)
+            ->where('ditangguhkan', true)
+            ->sum('saldo');
+
         $saldoTabungan = SaldoCuti::query()
             ->where('id_pegawai', $pegawai->id)
             ->where('id_cuti', $cuti->id)
             ->whereBetween('tahun_sumber', [$tahun - 2, $tahun - 1])
             ->orderBy('tahun_sumber')
             ->get()
-            ->map(fn (SaldoCuti $saldo): array => [
-                'tahun_sumber' => (int) $saldo->tahun_sumber,
-                'saldo' => min(max(0, (int) $saldo->saldo), $maksBawa),
-            ])
+            ->map(function (SaldoCuti $saldo) use ($maksBawa): array {
+                $nilai = max(0, (int) $saldo->saldo);
+
+                return [
+                    'tahun_sumber' => (int) $saldo->tahun_sumber,
+                    // Baris ditangguhkan tidak dibatasi maks_bawa (#176).
+                    'saldo' => $saldo->ditangguhkan ? $nilai : min($nilai, $maksBawa),
+                    'ditangguhkan' => (bool) $saldo->ditangguhkan,
+                ];
+            })
             ->filter(fn (array $saldo): bool => $saldo['saldo'] > 0)
             ->values();
 
-        $sisaPemakaian = $terpakai;
+        $sisaPemakaian = $terpakai + $ditangguhkan;
         $tabungan = [];
 
         foreach ($saldoTabungan as $saldo) {
@@ -76,6 +95,7 @@ class HitungSisaTahunanAction
                 'saldo' => $saldo['saldo'],
                 'terpakai' => $dipakai,
                 'sisa' => $saldo['saldo'] - $dipakai,
+                'ditangguhkan' => $saldo['ditangguhkan'],
             ];
         }
 
@@ -91,6 +111,7 @@ class HitungSisaTahunanAction
             'terpakai' => $terpakai,
             'sisaKuota' => $sisaKuota,
             'tabungan' => $tabungan,
+            'ditangguhkan' => $ditangguhkan,
             'totalTersedia' => $totalTersedia,
             'maksBawaTahunDepan' => min($sisaKuota, $maksBawa),
             'kuotaHangus' => $kuotaHangus,
