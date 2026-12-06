@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Pegawai;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
@@ -40,7 +41,7 @@ it('redirects a pegawai away from the admin dashboard with a warning', function 
 
     $this->actingAs($pegawai)->get('/admin/dashboard')
         ->assertRedirect('/dashboard')
-        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun admin.');
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun admin atau ketua.');
 });
 
 it('redirects an admin away from the pegawai dashboard with a warning', function () {
@@ -48,5 +49,30 @@ it('redirects an admin away from the pegawai dashboard with a warning', function
 
     $this->actingAs($admin)->get('/dashboard')
         ->assertRedirect('/admin/dashboard')
-        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai.');
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun pegawai atau ketua.');
+});
+
+it('allows a ketua on the shared approval dashboard', function () {
+    $ketua = User::factory()->ketua()->create();
+    Pegawai::factory()->create(['user_id' => $ketua->id]);
+
+    $this->actingAs($ketua)->get('/admin/dashboard')
+        ->assertOk()
+        ->assertSee('Dashboard Ketua');
+});
+
+it('allows a ketua on the pegawai dashboard', function () {
+    $ketua = User::factory()->ketua()->create();
+
+    $this->actingAs($ketua)->get('/dashboard')
+        ->assertOk()
+        ->assertSee('Dashboard pegawai');
+});
+
+it('redirects a ketua away from admin-only routes with a warning', function () {
+    $ketua = User::factory()->ketua()->create();
+
+    $this->actingAs($ketua)->get('/admin/pegawai')
+        ->assertRedirect('/admin/dashboard')
+        ->assertSessionHas('warning', 'Halaman ini hanya untuk akun admin.');
 });

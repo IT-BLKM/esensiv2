@@ -21,6 +21,15 @@
         ['label' => 'Pengajuan', 'icon' => 'pengajuan', 'route' => 'pengajuan.index', 'pola' => 'pengajuan.*'],
         ['label' => 'Profil', 'icon' => 'user', 'route' => 'profil', 'pola' => 'profil'],
     ];
+
+    /*
+     * Hak ketua (#177): jalan pintas ke panel persetujuan di layout admin.
+     * Tanpa ini ketua yang mendarat di halaman pegawai tidak punya tautan
+     * kembali ke dashboard persetujuannya.
+     */
+    if ($pengguna?->role === 'ketua') {
+        $menu[] = ['label' => 'Persetujuan', 'icon' => 'pengajuan', 'route' => 'admin.dashboard', 'pola' => 'admin.*'];
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -42,7 +51,13 @@
 
             <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-semibold text-gray-900">{{ $pengguna?->nama }}</p>
-                <p class="truncate text-xs text-gray-600">{{ $pengguna?->role === 'admin' ? 'Administrator' : 'Pegawai' }}</p>
+                <p class="truncate text-xs text-gray-600">
+                    {{ match ($pengguna?->role) {
+                        'admin' => 'Administrator',
+                        'ketua' => 'Ketua',
+                        default => 'Pegawai',
+                    } }}
+                </p>
             </div>
 
             <form method="POST" action="{{ route('logout') }}">

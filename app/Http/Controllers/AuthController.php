@@ -88,6 +88,6 @@ class AuthController extends Controller
 
     private function redirectPathForRole(string $role): string
     {
-        return $role === 'admin' ? '/admin/dashboard' : '/dashboard';
+        return in_array($role, ['admin', 'ketua'], true) ? '/admin/dashboard' : '/dashboard';
     }
 }

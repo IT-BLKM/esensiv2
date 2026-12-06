@@ -27,6 +27,15 @@ it('seeds accounts that can log in as admin and pegawai', function () {
     ])->assertRedirect('/dashboard');
 });
 
+it('seeds an account that can log in as ketua', function () {
+    $this->seed();
+
+    $this->post(route('login.store'), [
+        'identitas' => 'pegawai50@esensi.test',
+        'password' => 'password',
+    ])->assertRedirect('/admin/dashboard');
+});
+
 it('renders the main admin pages from seeded data', function () {
     $this->seed();
     $admin = User::query()->where('email', 'admin@esensi.test')->firstOrFail();

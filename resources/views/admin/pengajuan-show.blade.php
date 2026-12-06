@@ -161,7 +161,8 @@
             </div>
         </x-card>
 
-        @if ($pengajuan->status === 'approved')
+        {{-- Batalkan persetujuan & penangguhan khusus admin (#177). --}}
+        @if ($pengajuan->status === 'approved' && auth()->user()?->can('batalkan', $pengajuan))
             <x-card title="Batalkan persetujuan" subtitle="Kembalikan pengajuan ke status menunggu.">
                 <div class="flex flex-col gap-3">
                     <x-alert variant="warning">
@@ -180,7 +181,7 @@
             </x-card>
         @endif
 
-        @if ($bolehTangguhkan)
+        @if ($bolehTangguhkan && auth()->user()?->can('tangguhkan', $pengajuan))
             <x-card
                 title="Tangguhkan cuti"
                 subtitle="Hari cuti tidak hangus: dibawa penuh ke tahun berikutnya tanpa batas tabungan."
@@ -220,7 +221,7 @@
             </x-card>
         @endif
 
-        @if ($pengajuan->status === 'ditangguhkan')
+        @if ($pengajuan->status === 'ditangguhkan' && auth()->user()?->can('tangguhkan', $pengajuan))
             <x-card title="Kembalikan pengajuan" subtitle="Kembalikan ke status disetujui dan buat ulang presensi hari kerja.">
                 <div class="flex flex-col gap-3">
                     <x-alert variant="warning">

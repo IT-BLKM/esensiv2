@@ -28,6 +28,27 @@
         ['label' => 'Aturan TUKIN', 'icon' => 'konfigurasi', 'route' => 'admin.tunjangan.index', 'pola' => 'admin.tunjangan.*'],
         ['label' => 'Konfigurasi', 'icon' => 'konfigurasi', 'route' => 'admin.konfigurasi.index', 'pola' => 'admin.konfigurasi.*'],
     ];
+
+    /*
+     * Hak menu ketua (#177): hanya dashboard dan panel pengajuan. Filter
+     * memakai awalan nama route supaya menu master data baru otomatis
+     * tidak tampil untuk ketua, lalu tautan ke halaman pegawai ditambahkan
+     * karena ketua tetap pegawai (presensi, histori, TUKIN, pengajuan).
+     */
+    if ($pengguna?->role === 'ketua') {
+        $menu = array_values(array_filter(
+            $menu,
+            fn (array $item): bool => str_starts_with($item['route'], 'admin.dashboard')
+                || str_starts_with($item['route'], 'admin.pengajuan'),
+        ));
+
+        $menu[] = [
+            'label' => 'Halaman Pegawai',
+            'icon' => 'presensi',
+            'route' => 'dashboard',
+            'pola' => 'dashboard',
+        ];
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -72,7 +93,13 @@
             <div class="ml-auto flex items-center gap-3">
                 <div class="hidden text-right sm:block">
                     <p class="text-sm font-medium text-gray-900">{{ $pengguna?->nama }}</p>
-                    <p class="text-xs text-gray-600">{{ $pengguna?->role === 'admin' ? 'Administrator' : 'Pegawai' }}</p>
+                    <p class="text-xs text-gray-600">
+                        {{ match ($pengguna?->role) {
+                            'admin' => 'Administrator',
+                            'ketua' => 'Ketua',
+                            default => 'Pegawai',
+                        } }}
+                    </p>
                 </div>
 
                 <form method="POST" action="{{ route('logout') }}">

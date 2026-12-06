@@ -12,7 +12,8 @@ class PenggunaSeeder extends Seeder
      * Akun demo dengan password "password":
      * - admin@esensi.test (admin)
      * - pegawai@esensi.test (pegawai utama)
-     * - pegawai2@esensi.test s.d. pegawai50@esensi.test
+     * - pegawai2@esensi.test s.d. pegawai49@esensi.test
+     * - pegawai50@esensi.test (ketua, tertaut ke pegawai — issue #177)
      * - tanpa-pegawai@esensi.test (akun tanpa data pegawai)
      */
     public function run(): void
@@ -75,7 +76,9 @@ class PenggunaSeeder extends Seeder
                 fn (array $data): array => [
                     'email' => $data['email'],
                     'nama' => $data['nama'],
-                    'role' => 'pegawai',
+                    // Satu akun demo berrole ketua (#177): tetap tertaut ke
+                    // baris pegawai sehingga berhak memutuskan pengajuan.
+                    'role' => $data['email'] === 'pegawai50@esensi.test' ? 'ketua' : 'pegawai',
                 ],
                 $daftar,
             ),

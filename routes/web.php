@@ -43,7 +43,7 @@ Route::get('/', function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)
-        ->middleware('role:pegawai')
+        ->middleware('role:pegawai,ketua')
         ->name('dashboard');
 
     /*
@@ -51,9 +51,10 @@ Route::middleware('auth')->group(function () {
      * sudah bentuk akhir mengikuti konvensi (panduan-kolaborasi.md §13):
      * tiap issue fitur (#31 #33 #36 #38) mengganti closure ini dengan
      * controller sendiri, nama route tidak berubah sehingga tautan
-     * bottom nav tidak pernah rusak.
+     * bottom nav tidak pernah rusak. Dibuka juga untuk ketua (#177):
+     * ketua adalah pegawai dengan tambahan hak memutuskan pengajuan.
      */
-    Route::middleware('role:pegawai')->group(function () {
+    Route::middleware('role:pegawai,ketua')->group(function () {
         Route::get('/presensi', PresensiHalamanController::class)->name('presensi.index');
 
         /*
@@ -108,9 +109,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan/{pegawai}', [LaporanController::class, 'show'])->name('laporan.show');
     });
 
+    /*
+     * Master data dan alur admin (#23, #39, #176): hanya admin. Dashboard
+     * dan panel pengajuan (approve/reject) berada di group panel
+     * persetujuan setelah blok ini (#177), terbuka untuk admin dan ketua.
+     */
     Route::prefix('admin')->name('admin.')->middleware('role:admin')->group(function () {
-        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
-
         Route::get('/pegawai/{pegawai}/password/edit', [PegawaiPasswordController::class, 'edit'])
             ->name('pegawai.password.edit');
         Route::post('/pegawai/{pegawai}/password', [PegawaiPasswordController::class, 'update'])
@@ -151,22 +155,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/monitoring', MonitoringController::class)->name('monitoring.index');
 
         /*
-         * Panel pengajuan (issue #39): daftar/filter, detail, approve/reject,
-         * dan unduh lampiran privat. Nama index dipertahankan untuk sidebar.
+         * Panel pengajuan (issue #39): bagian admin — buat pengajuan atas
+         * nama pegawai, batalkan persetujuan, dan penangguhan (#176).
+         * Daftar, detail, unduh lampiran, serta approve/reject berada di
+         * group panel persetujuan setelah blok ini (#177).
          */
-        Route::get('/pengajuan', [PengajuanAdminController::class, 'index'])->name('pengajuan.index');
         Route::get('/pengajuan/create', [PengajuanAdminController::class, 'create'])
             ->name('pengajuan.create');
         Route::post('/pengajuan', [PengajuanAdminController::class, 'store'])
             ->name('pengajuan.store');
-        Route::get('/pengajuan/{pengajuan}', [PengajuanAdminController::class, 'show'])
-            ->name('pengajuan.show');
-        Route::get('/pengajuan/{pengajuan}/lampiran', PengajuanLampiranController::class)
-            ->name('pengajuan.lampiran');
-        Route::post('/pengajuan/{pengajuan}/approve', [PengajuanAdminController::class, 'approve'])
-            ->name('pengajuan.approve');
-        Route::post('/pengajuan/{pengajuan}/reject', [PengajuanAdminController::class, 'reject'])
-            ->name('pengajuan.reject');
         Route::post('/pengajuan/{pengajuan}/cancel', [PengajuanAdminController::class, 'cancel'])
             ->name('pengajuan.cancel');
         Route::post('/pengajuan/{pengajuan}/tangguhkan', [PengajuanAdminController::class, 'tangguhkan'])
@@ -199,6 +196,27 @@ Route::middleware('auth')->group(function () {
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])
             ->name('konfigurasi.update');
+    });
+
+    /*
+     * Panel persetujuan (#177): dashboard + tinjau, setujui, dan tolak
+     * pengajuan. Terbuka untuk admin dan ketua; ketua tidak ikut group
+     * master data di atas. Route `/pengajuan/create` di group admin
+     * didaftarkan lebih dulu supaya tidak tertangkap wildcard
+     * `/pengajuan/{pengajuan}` di sini.
+     */
+    Route::prefix('admin')->name('admin.')->middleware('role:admin,ketua')->group(function () {
+        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+
+        Route::get('/pengajuan', [PengajuanAdminController::class, 'index'])->name('pengajuan.index');
+        Route::get('/pengajuan/{pengajuan}', [PengajuanAdminController::class, 'show'])
+            ->name('pengajuan.show');
+        Route::get('/pengajuan/{pengajuan}/lampiran', PengajuanLampiranController::class)
+            ->name('pengajuan.lampiran');
+        Route::post('/pengajuan/{pengajuan}/approve', [PengajuanAdminController::class, 'approve'])
+            ->name('pengajuan.approve');
+        Route::post('/pengajuan/{pengajuan}/reject', [PengajuanAdminController::class, 'reject'])
+            ->name('pengajuan.reject');
     });
 });
 

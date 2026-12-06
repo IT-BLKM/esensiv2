@@ -42,4 +42,9 @@ class UserFactory extends Factory
     {
         return $this->state(fn (): array => ['role' => 'pegawai']);
     }
+
+    public function ketua(): static
+    {
+        return $this->state(fn (): array => ['role' => 'ketua']);
+    }
 }

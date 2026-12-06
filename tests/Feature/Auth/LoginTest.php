@@ -35,6 +35,22 @@ it('authenticates an admin by email and redirects to the admin panel', function 
     $this->assertAuthenticatedAs($admin);
 });
 
+it('authenticates a ketua by NIP and redirects to the approval dashboard', function () {
+    $user = User::factory()->ketua()->create(['password' => 'rahasia123']);
+
+    Pegawai::factory()->create([
+        'user_id' => $user->id,
+        'nip' => '199302032022032099',
+    ]);
+
+    $this->post(route('login.store'), [
+        'identitas' => '199302032022032099',
+        'password' => 'rahasia123',
+    ])->assertRedirect('/admin/dashboard');
+
+    $this->assertAuthenticatedAs($user);
+});
+
 it('authenticates a pegawai by NIP and redirects to the dashboard', function () {
     $user = User::factory()->create(['password' => 'rahasia123']);
 
