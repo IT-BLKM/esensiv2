@@ -7,7 +7,9 @@ use App\Actions\Pengaturan\AmbilLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPengaturanWfhAction;
+use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateKelompokWfhMassalRequest;
 use App\Http\Requests\UpdateKonfigurasiJamKerjaRequest;
 use App\Http\Requests\UpdateLokasiKantorRequest;
 use App\Http\Requests\UpdateWfhRequest;
@@ -25,14 +27,21 @@ class KonfigurasiJamKerjaController extends Controller
     ): View {
         $this->authorize('viewAny', KonfigurasiJamKerja::class);
 
+        $daftarPegawai = Pegawai::query()
+            ->with('konfigurasiJamKerja.jamKerja')
+            ->orderBy('nama')
+            ->get();
+
         return view('admin.konfigurasi.index', [
             'daftarHari' => KonfigurasiJamKerja::HARI,
             'lokasi' => $ambilLokasi(),
             'wfh' => $ambilPengaturanWfh(),
-            'daftarPegawai' => Pegawai::query()
-                ->with('konfigurasiJamKerja.jamKerja')
-                ->orderBy('nama')
-                ->get(),
+            'daftarPegawai' => $daftarPegawai,
+            'rekapKelompok' => [
+                'A' => $daftarPegawai->where('kelompok', 'A')->count(),
+                'B' => $daftarPegawai->where('kelompok', 'B')->count(),
+                'kosong' => $daftarPegawai->whereNull('kelompok')->count(),
+            ],
         ]);
     }
 
@@ -58,6 +67,30 @@ class KonfigurasiJamKerjaController extends Controller
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', 'Pengaturan rolling WFH berhasil disimpan.');
+    }
+
+    /**
+     * Penugasan kelompok WFH massal (#187): memindahkan banyak pegawai ke
+     * kelompok A/B atau mengosongkan kelompoknya dalam satu kali aksi,
+     * tanpa membuka halaman edit pegawai satu per satu.
+     */
+    public function updateKelompokMassal(
+        UpdateKelompokWfhMassalRequest $request,
+        TugaskanKelompokWfhMassalAction $tugaskan,
+    ): RedirectResponse {
+        $this->authorize('update', KonfigurasiJamKerja::class);
+
+        $data = $request->validated();
+        $jumlah = $tugaskan($data['pegawai_ids'], $data['kelompok']);
+
+        $label = match ($data['kelompok']) {
+            'A' => 'Kelompok A',
+            'B' => 'Kelompok B',
+            default => 'kosongkan kelompoknya',
+        };
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', "{$jumlah} pegawai berhasil dipindahkan ke {$label}.");
     }
 
     public function edit(Pegawai $pegawai): View

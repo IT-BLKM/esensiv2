@@ -188,6 +188,88 @@
             </form>
         </x-card>
 
+        <x-card
+            title="Kelompok WFH pegawai"
+            subtitle="Pindahkan banyak pegawai ke kelompok A/B atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
+        >
+            <form method="POST" action="{{ route('admin.konfigurasi.kelompok.update') }}" class="flex flex-col gap-4">
+                @csrf
+                @method('PUT')
+
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
+                    <span>Kelompok A: <span class="font-semibold text-gray-900">{{ $rekapKelompok['A'] }}</span></span>
+                    <span>Kelompok B: <span class="font-semibold text-gray-900">{{ $rekapKelompok['B'] }}</span></span>
+                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] }}</span></span>
+                </div>
+
+                @error('pegawai_ids')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+                @error('kelompok')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
+                <div class="flex items-center gap-2">
+                    <input
+                        id="kelompok_pilih_semua"
+                        type="checkbox"
+                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                    >
+                    <label for="kelompok_pilih_semua" class="text-sm font-medium text-gray-700">Pilih semua pegawai</label>
+                </div>
+
+                <div class="max-h-72 overflow-y-auto rounded-md border border-gray-200 divide-y divide-gray-100">
+                    @forelse ($daftarPegawai as $pegawai)
+                        <label class="flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50">
+                            <input
+                                type="checkbox"
+                                name="pegawai_ids[]"
+                                value="{{ $pegawai->id }}"
+                                @checked(in_array($pegawai->id, old('pegawai_ids', []), true))
+                                class="kelompok-pegawai h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                            >
+                            <span class="flex-1 min-w-0">
+                                <span class="font-medium text-gray-900">{{ $pegawai->nama }}</span>
+                                <span class="text-xs text-gray-500"> · {{ $pegawai->nip }}</span>
+                            </span>
+                            @if ($pegawai->kelompok)
+                                <x-badge variant="brand">Kelompok {{ $pegawai->kelompok }}</x-badge>
+                            @else
+                                <span class="text-xs text-gray-400">Belum berkelompok</span>
+                            @endif
+                        </label>
+                    @empty
+                        <p class="px-3 py-4 text-sm text-gray-500">Belum ada pegawai.</p>
+                    @endforelse
+                </div>
+
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div class="flex-1">
+                        <label for="kelompok_tujuan" class="block text-sm font-medium text-gray-700">Tujuan kelompok</label>
+                        <select
+                            id="kelompok_tujuan"
+                            name="kelompok"
+                            required
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                            <option value="A" @selected(old('kelompok') === 'A')>Kelompok A</option>
+                            <option value="B" @selected(old('kelompok') === 'B')>Kelompok B</option>
+                            <option value="" @selected(old('kelompok') === '')>Kosongkan kelompok</option>
+                        </select>
+                    </div>
+                    <x-button type="submit" size="sm">Terapkan</x-button>
+                </div>
+            </form>
+
+            <script>
+                document.getElementById('kelompok_pilih_semua')?.addEventListener('change', function () {
+                    document.querySelectorAll('.kelompok-pegawai').forEach(function (checkbox) {
+                        checkbox.checked = this.checked;
+                    }, this);
+                });
+            </script>
+        </x-card>
+
         <x-card title="Jadwal jam kerja per pegawai">
             <x-table>
                 <thead>
