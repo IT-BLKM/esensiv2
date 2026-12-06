@@ -29,16 +29,17 @@
 
 | Tabel lama | Tabel baru | Jumlah sumber | **Target** |
 |---|---|---|---|
-| `departemen` | `departemen` | 19 | **19** |
-| `jam_kerja` | `jam_kerja` | 3 | **3** |
+| `departemen` | `departemen` | 19 | **hanya departemen yang dipakai pegawai baru**; database baru sudah final → 0 baru bila semua kode sudah ada |
+| `jam_kerja` | `jam_kerja` | 3 | **0 baru** bila kode di database baru sudah lengkap (tidak ditimpa) |
 | `master_cuti` | `cuti` (+ aturan baru) | 4 | **4** |
-| `pegawai` + `users` | `user` + `pegawai` | 98 (+1 admin lama) | **97 user pegawai + 1 admin seeder** (1 pegawai NIP 16 digit gugur, lihat §3.1) |
-| `konfigurasi_jamkerja` | `konfigurasi_jam_kerja` | 1.256 | **677** (lihat §3) |
-| `pengajuan_cuti` | `pengajuan` | 1.987 | **1.987** (tanpa buang) |
-| `presensi` (12 bln) | `presensi` | 10.662 | **10.602** (lihat §3) |
+| `pegawai` + `users` | `user` + `pegawai` | 100 | **cocok per NIP**: 96 sudah ada → dilewati; 3 pegawai baru (termasuk NIP 16 digit); 1 dilewati (BLKM). User baru hanya untuk 3 pegawai baru → **tanpa user yatim**; 1 admin seeder tetap |
+| `konfigurasi_jamkerja` | `konfigurasi_jam_kerja` | 1.266 | **0 baru dengan `--skip-jadwal`** (jadwal database baru dianggap final; dump tetap dipakai untuk validasi) |
+| `pengajuan_cuti` | `pengajuan` | 2.326 | semua baris NIP yang dipakai (tanpa buang karena status) |
+| `presensi` (jendela `--since`) | `presensi` | 17.521 (>= 2026-01-01) | lihat aturan §3; angka final dari `--dry-run` |
 | `konfigurasi_lokasi` | tabel `pengaturan` → fallback `.env` / `config/presensi.php` | 1 | 3 variabel |
-| — | `saldo_cuti` (init) | — | **173 baris** (lihat §5) |
-| — | `saldo_cuti` (init) | — | **±175 baris** (Y=2026; lihat §5) |
+| — | `saldo_cuti` (init) | — | rumus §5; angka final dari `--dry-run` |
+
+> Angka target lama (97 user, 677 jadwal, 10.602 presensi, 173 saldo) berasal dari dump 12 bulan sebelum keputusan QA 6 Des 2026 dan **sudah tidak berlaku**. Pembanding verifikasi yang sah adalah keluaran `--dry-run` terbaru.
 
 ### 2.1 Detail kolom
 
@@ -55,8 +56,8 @@
 
 **user** (1 per pegawai, dibuat baru):
 - `email` = `{nip}@presensi.test` (TLD `.test` cadangan, tidak bisa dikirim — login utama via NIP, lihat issue #18)
-- `password` = `Hash::make(PEGAWAI_DEFAULT_PASSWORD)` — default **`123456`**. Hash dari aplikasi lama **tidak** diimpor
-- Setelah ETL, jalankan `php artisan pegawai:set-password-default --force` bila database sudah punya akun pegawai dari run sebelumnya (command hanya menyentuh role `pegawai`, bukan admin)
+- `password` = `Hash::make(PEGAWAI_DEFAULT_PASSWORD)` — default **`123456`**. Hash dari aplikasi lama **tidak** diimpor; hanya pegawai **baru** yang dibuatkan user
+- ⚠️ **Jangan jalankan `php artisan pegawai:set-password-default` setelah ETL ini di production.** ETL sudah memberi password awal `123456` untuk user baru, dan perintah itu akan **menimpa password yang sudah diganti pegawai**. Perintah tersebut hanya untuk akun pegawai warisan run ETL lama, dijalankan sebelum pegawai memakai sistem.
 - `nama` = `nama_lengkap` lama, `role` = `pegawai`
 - `users` lama (1 admin + hash yang pernah terekspos) → **dilewati total**
 - ⚠️ Password awal `123456` sangat lemah. Beri tahu seluruh pegawai di luar aplikasi agar segera mengganti password; audit akun yang masih default.
@@ -94,16 +95,17 @@
 Ditemukan dari analisis langsung — semua aturan ini **wajib** ada di command:
 
 1. **Baris header nyangkut (2 baris):** `id=12606` & `id=20659` berisi teks header (`nip`, `kode`, `foto_in`, …) dengan tanggal `0000-00-00`.
-   → **Drop** semua baris dengan tanggal tidak valid / `0000-00-00` / `nip` bukan 18 digit.
-2. **NIP tidak valid / asing:**
-   - **NIP bukan 18 digit:** pegawai `1803144103030001` (Lia Tri Aida Saputri, 16 digit) **beserta seluruh barisnya** — 1 pegawai, 5 jadwal, 34 presensi (di jendela) → pegawai valid tinggal **97**.
+   → **Drop** semua baris dengan tanggal tidak valid / `0000-00-00` / `nip` bukan angka 16–18 digit.
+2. **NIP tidak valid / asing / dikecualikan:**
+   - **NIP 16 digit diterima** (keputusan QA 6 Des 2026): Chikal (`1108041282227027`), Najla (`1108041282227079`), dan Lia (`1803144103030001`) punya nomor 16 digit di dump lama. Regex ETL sekarang **16–18 digit** agar riwayat mereka ikut masuk; mereka menjadi **pegawai baru** dengan nomor tersebut sebagai NIP.
+   - **Skip-list:** NIP `199302032022032010` (pegawai BLKM) dikecualikan beserta seluruh riwayatnya (`NIP_DILEWATI` di `ImportDataLamaAction`) karena akun testingnya sudah ada pengganti di database baru.
    - **NIP asing:** `197502131006041011`, `197425091998031003` (presensi, sudah tidak ada di master) + `1601226106010005` (7 jadwal, 16 digit) + `196506101989011001` (14 jadwal, 18 digit tapi bukan pegawai).
-   → **Drop** baris yang `nip` tidak 18 digit atau tidak ada di tabel `pegawai`; catat ke log.
+   → **Drop** baris yang `nip` bukan 16–18 digit, ada di skip-list, atau tidak ada di tabel `pegawai`; catat ke log.
 3. **Duplikat:**
    - `presensi`: **59 pasang `(nip, tgl)`** (26 di antaranya di jendela 12 bulan) — melanggar `UNIQUE(tgl_presensi, id_pegawai)`.
      → **Drop** dengan pemenang = baris paling lengkap (`jam_in` terisi → `jam_out` terisi → `foto` terisi → `id` terkecil).
    - `konfigurasi_jam_kerja`: **553 duplikat `(nip, hari)`** (drop kemunculan pertama, setelah NIP bermasalah dibuang di butir 2).
-     → **Drop** simpan kemunculan pertama. Hasil bersih: **677 baris** (dari 1.256: −553 duplikat −12 NIP tidak 18 digit −14 NIP bukan pegawai; 4 hari kosong milik 2 pegawai — biarkan, aturan default hanya untuk pegawai tanpa konfigurasi sama sekali).
+     → **Drop** simpan kemunculan pertama. Jumlah baris bersih dihitung oleh `--dry-run`; dengan `--skip-jadwal` tidak ada baris yang ditulis, tetapi seluruh jadwal bersih tetap dipakai untuk validasi shift presensi & saldo cuti.
 4. **Status presensi ≠ jenis pengajuan (5 baris):** presensi `'c'` yang menunjuk pengajuan `d` (DL).
    → **Selaraskan ke jenis pengajuan** (`d`) — pengajuan adalah sumber kebenaran; konsisten dengan `id_pengajuan` + CHECK di skema baru. *(Di jendela 12 bulan jumlahnya 0; aturan tetap ditulis untuk keamanan.)*
 5. **Baris non-hadir tanpa kode pengajuan (2 baris: 1 `'c'`, 1 `'s'`):** pengajuannya tidak ada di dump.
@@ -119,21 +121,22 @@ Ditemukan dari analisis langsung — semua aturan ini **wajib** ada di command:
 ## 4. Urutan eksekusi (urutan FK)
 
 ```
-1. departemen            (19)
-2. jam_kerja             (3)
+1. departemen            (hanya yang dipakai pegawai baru; 0 bila sudah lengkap)
+2. jam_kerja             (hanya kode yang belum ada; 0 bila sudah lengkap)
 3. cuti                  (4)          ← angka keputusan #2, bukan salin jml_hari
-4. user + pegawai        (97 + 97)    ← email fiktif, password awal 123456; admin dari seeder
-5. konfigurasi_jam_kerja (677)
-6. pengajuan             (1.987)      ← sekalian bangun peta kode_cuti → id baru (di memori)
-7. presensi 12 bulan     (10.602)     ← pakai peta dari langkah 6 + aturan §3
+4. user + pegawai        (hanya pegawai baru)  ← email fiktif, password awal 123456; admin dari seeder
+5. konfigurasi_jam_kerja (0 dengan --skip-jadwal)
+6. pengajuan             (semua NIP yang dipakai)  ← sekalian bangun peta kode_cuti → id baru (di memori)
+7. presensi jendela      (lihat §3)    ← pakai peta dari langkah 6 + aturan §3
 8. saldo_cuti init       (§5)
 9. konfigurasi lokasi    (.env)       ← manual, satu kali
-10. password pegawai     (semua)      ← `php artisan pegawai:set-password-default --force`
 ```
 
-Jendela presensi: **365 hari ke belakang dari tanggal run** (argumen `--since=YYYY-MM-DD` untuk override). Dari dump saat ini: `>= 2025-11-19` → **10.662** baris valid → −34 baris NIP tidak 18 digit −26 duplikat = **10.602**.
+**Jangan impor:** file foto (`*-in.png`, `*-out.png`), lampiran (`doc_sid`), **semua hash password lama** (pegawai maupun admin), file dump itu sendiri. Password pegawai baru diatur ke default `123456` sesuai keputusan QA.
 
-**Jangan impor:** file foto (`*-in.png`, `*-out.png`), lampiran (`doc_sid`), **semua hash password lama** (pegawai maupun admin), file dump itu sendiri. Password pegawai diatur ke default `123456` sesuai keputusan QA.
+**Jangan jalankan `pegawai:set-password-default` di production** setelah impor ini — lihat peringatan di §2.1.
+
+Jendela presensi: default **365 hari ke belakang dari tanggal run**, atau `--since=YYYY-MM-DD` untuk override (impor data Jan–Nov 2026 memakai `--since=2026-01-01`). Jumlah baris final dicetak oleh `--dry-run`.
 
 ---
 
@@ -149,10 +152,10 @@ saldo_cuti(pegawai, C01, tahun_sumber = T) = min( max(12 − hariKerja(pengajuan
    hasil 0 → tidak dibuat baris
 ```
 
-Hitungan dari dump (diverifikasi 2×: `--dry-run` + hitungan independen): pemakaian C01 **basis hari dengan shift** per tahun — 2024: **290** hari, 2025: **347** hari, 2026: 60 hari; **52** pegawai pernah memakai. **Angka final baris & total saldo dicetak oleh `--dry-run`** dan dipakai sebagai pembanding verifikasi (ekspektasi: **173 baris** — 2024: 87 baris / 493 hari, 2025: 86 baris / 481 hari).
+Hitungan dari dump (diverifikasi 2×: `--dry-run` + hitungan independen): pemakaian C01 **basis hari dengan shift** per tahun — 2024: **290** hari, 2025: **347** hari, 2026: 60 hari; **52** pegawai pernah memakai. Angka ini berasal dari dump sebelum keputusan QA 6 Des 2026, jadi **baris & total saldo final wajib diambil dari `--dry-run` terbaru** dan dipakai sebagai pembanding verifikasi.
 `hariKerja` = hari **dengan shift** di `konfigurasi_jam_kerja` pegawai tersebut (aturan bisnis #1 `database-design.md`) — basis yang sama dengan yang akan dipakai sistem baru setelah go-live, sehingga rollover 2027 konsisten.
 
-Hitungan awal dari dump (diverifikasi, basis shift, Y=2026): pemakaian C01 agregat — 2024: 290 hari, 2025: 347 hari, 2026: 60 hari. **Angka final baris & total saldo dicetak oleh `--dry-run`** dan dipakai sebagai pembanding verifikasi (ekspektasi kasar Y=2026: **±175 baris**, total saldo 2024 ≈ **499** hari, total saldo 2025 ≈ **487** hari).
+Hitungan awal dari dump (diverifikasi, basis shift, Y=2026): pemakaian C01 agregat — 2024: 290 hari, 2025: 347 hari, 2026: 60 hari. **Angka final baris & total saldo dicetak oleh `--dry-run`** dan dipakai sebagai pembanding verifikasi; angka lama (173 baris / 2024:87 / 2025:86) tidak berlaku setelah perubahan cakupan pegawai.
 
 > Idempoten: `upsert` pada `UNIQUE(id_pegawai, id_cuti, tahun_sumber)` — run ulang tidak menggandakan.
 
@@ -171,9 +174,10 @@ Hitungan awal dari dump (diverifikasi, basis shift, Y=2026): pemakaian C01 agreg
 
 ## 7. Bentuk command (untuk issue ETL)
 
-Satu artisan command, mis. **`presensi:import-lama {--path=} {--since=} {--dry-run} {--force}`**:
+Satu artisan command: **`presensi:import-lama {--path=} {--since=} {--dry-run} {--skip-jadwal} {--force}`**:
 
 - `--dry-run` → **tidak menulis apa pun**; mencetak: path dump, jumlah baris per tabel, daftar drop per alasan (§3), target saldo (§5), dan laporan siap-banding (§4).
+- `--skip-jadwal` → **tidak menulis jadwal baru** ke `konfigurasi_jam_kerja` (jadwal database baru sudah final). Jadwal dari dump tetap dipakai di memori untuk validasi shift presensi dan saldo cuti, jadi hasil presensi/saldo tidak berubah dibanding run tanpa opsi ini.
 - Tanpa `--dry-run` → minta konfirmasi `yes` (atau `--force`), lalu eksekusi dalam **satu transaksi per tabel** + `DB::transaction` besar per langkah 6–7.
 - **Idempoten:** semua insert `upsert`/`firstOrCreate` berdasarkan business key (`kode`, `nip`, `(nip,hari)`, `kode_cuti` lama via peta, `(tgl,nip)`, `(pegawai,cuti,tahun)`). Run ulang = hasil sama.
 - **Log:** `storage/logs/etl-import.log` berisi setiap baris yang di-drop beserta alasannya.
@@ -183,7 +187,7 @@ Satu artisan command, mis. **`presensi:import-lama {--path=} {--since=} {--dry-r
 
 ## 8. Checklist verifikasi pasca-import
 
-- [ ] `--dry-run` tanpa error, semua angka cocok §4 (atau selisihnya terjelaskan di log).
+- [ ] `--dry-run` tanpa error, semua angka cocok dengan keluaran `--dry-run` terbaru (angka target lama di §2/§4 tidak dipakai lagi) atau selisihnya terjelaskan di log.
 - [ ] Query integritas:
   - `pegawai` tanpa `user` = 0 · `user` tanpa `pegawai` = 0 (kecuali admin seeder)
   - `konfigurasi_jam_kerja` duplikat `(id_pegawai,hari)` = 0
@@ -191,7 +195,9 @@ Satu artisan command, mis. **`presensi:import-lama {--path=} {--since=} {--dry-r
   - `pengajuan.jenis='cuti'` tanpa `id_cuti` = 0 (CHECK juga menegakkan)
   - `presensi.status<>'hadir'` tanpa `id_pengajuan` = 0
   - `saldo_cuti` duplikat `(id_pegawai,id_cuti,tahun_sumber)` = 0; `saldo <= 6`
-- [ ] Angka baris sesuai target §4.
+- [ ] Dengan `--skip-jadwal`: jumlah baris `konfigurasi_jam_kerja` tidak bertambah; tanpa opsi: angka sesuai dry-run.
+- [ ] `pegawai:set-password-default` **tidak** dijalankan di production setelah impor ini.
+- [ ] Angka baris sesuai keluaran `--dry-run` terbaru.
 - [ ] Spot-check 3 pegawai: buka halaman histori presensi & "sisa cuti" — cocokkan dengan hitungan manual dari pengajuan lama.
 - [ ] Uji satu pengajuan **baru** end-to-end (submit → approve → baris presensi terbentuk → sisa berkurang).
 - [ ] Halaman TUKIN menampilkan rekap dari presensi hasil impor; aturan TL/PSW di menu **Aturan TUKIN** sudah sesuai.
