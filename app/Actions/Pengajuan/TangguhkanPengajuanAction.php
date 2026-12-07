@@ -108,7 +108,9 @@ class TangguhkanPengajuanAction
                 'alasan_tangguh' => trim($alasan),
             ]);
 
-            ($this->sinkronSaldo)($pegawai, $cuti, $mulai->year);
+            for ($tahun = $mulai->year; $tahun <= $selesai->year; $tahun++) {
+                ($this->sinkronSaldo)($pegawai, $cuti, $tahun);
+            }
 
             return [
                 'pengajuan' => $terkunci->refresh(),

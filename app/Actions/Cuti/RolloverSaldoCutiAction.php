@@ -61,7 +61,7 @@ class RolloverSaldoCutiAction
                 'tahun_sumber' => $tahunSumber,
                 'ditangguhkan' => false,
             ],
-            ['saldo' => $saldo],
+            ['saldo' => $saldo, 'sumber' => SaldoCuti::SUMBER_ROLLOVER],
         );
     }
 

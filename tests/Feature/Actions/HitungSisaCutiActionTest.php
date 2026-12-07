@@ -180,6 +180,48 @@ it('spends the oldest savings first, then the current quota', function () {
         ]);
 });
 
+it('does not count savings already consumed in an earlier year', function () {
+    $pegawai = Pegawai::factory()->create();
+    $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);
+
+    // Tabungan 2024 habis dipakai pada 2025; rollover 2025 tetap 6.
+    tabungCuti($pegawai, $c01, 2024, 6);
+    tabungCuti($pegawai, $c01, 2025, 6);
+    pakaiCuti($pegawai, $c01, 2025, 6);
+
+    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
+
+    expect($hasil['totalTersedia'])->toBe(18)
+        ->and($hasil['sisaKuota'])->toBe(12)
+        ->and($hasil['tabungan'][0])->toMatchArray([
+            'tahun_sumber' => 2024,
+            'saldo' => 6,
+            'terpakai' => 6,
+            'sisa' => 0,
+        ])
+        ->and($hasil['tabungan'][1])->toMatchArray([
+            'tahun_sumber' => 2025,
+            'saldo' => 6,
+            'terpakai' => 0,
+            'sisa' => 6,
+        ]);
+});
+
+it('partially consumes savings used in an earlier year', function () {
+    $pegawai = Pegawai::factory()->create();
+    $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);
+
+    tabungCuti($pegawai, $c01, 2024, 6);
+    tabungCuti($pegawai, $c01, 2025, 6);
+    pakaiCuti($pegawai, $c01, 2025, 3);
+
+    $hasil = app(HitungSisaCutiAction::class)($pegawai, $c01, 2026);
+
+    expect($hasil['totalTersedia'])->toBe(21)
+        ->and($hasil['tabungan'][0]['sisa'])->toBe(3)
+        ->and($hasil['tabungan'][1]['sisa'])->toBe(6);
+});
+
 it('reduces the current quota only after all savings are used', function () {
     $pegawai = Pegawai::factory()->create();
     $c01 = cutiMaster('C01', 'Cuti Tahunan', 12, 12, 6);

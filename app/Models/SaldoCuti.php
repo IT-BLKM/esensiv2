@@ -11,6 +11,16 @@ class SaldoCuti extends Model
     /** @use HasFactory<SaldoCutiFactory> */
     use HasFactory;
 
+    public const SUMBER_ETL = 'etl';
+
+    public const SUMBER_ADMIN = 'admin';
+
+    public const SUMBER_ROLLOVER = 'rollover';
+
+    public const SUMBER_DITANGGUHKAN = 'ditangguhkan';
+
+    public const SUMBER_MANUAL = 'manual';
+
     /**
      * Nama tabel eksplisit sesuai spesifikasi Database Esensi.
      */
@@ -27,6 +37,7 @@ class SaldoCuti extends Model
         'tahun_sumber',
         'saldo',
         'ditangguhkan',
+        'sumber',
     ];
 
     /**

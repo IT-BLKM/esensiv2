@@ -126,7 +126,9 @@ class BatalkanTangguhanPengajuanAction
                 'alasan_tangguh' => null,
             ]);
 
-            ($this->sinkronSaldo)($pegawai, $cuti, $mulai->year);
+            for ($tahun = $mulai->year; $tahun <= $selesai->year; $tahun++) {
+                ($this->sinkronSaldo)($pegawai, $cuti, $tahun);
+            }
 
             return [
                 'pengajuan' => $terkunci->refresh(),
