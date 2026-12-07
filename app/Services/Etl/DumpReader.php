@@ -56,7 +56,7 @@ class DumpReader
      * Parse daftar tuple `(v1, v2, ...), (...)` mulai dari $mulai sampai akhir statement.
      *
      * @param  list<string>  $kolom
-     * @return array{0: list<array<string, string|int|null>>, 1: int posisi akhir statement}
+     * @return array{0: list<array<string, string|int|null>>, 1: int} baris hasil parse dan posisi akhir statement
      */
     private function parseTuple(string $sql, int $mulai, array $kolom): array
     {
