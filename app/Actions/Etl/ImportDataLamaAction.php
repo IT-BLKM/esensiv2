@@ -2,6 +2,7 @@
 
 namespace App\Actions\Etl;
 
+use App\Models\SaldoCuti;
 use App\Services\Etl\DumpReader;
 use App\Services\Etl\ImportReport;
 use Carbon\CarbonImmutable;
@@ -867,6 +868,8 @@ class ImportDataLamaAction
                         'id_cuti' => $this->cutiId[$aturan['kode']],
                         'tahun_sumber' => $tahunSumber,
                         'saldo' => $saldo,
+                        'ditangguhkan' => false,
+                        'sumber' => SaldoCuti::SUMBER_ETL,
                         'created_at' => $this->waktu,
                         'updated_at' => $this->waktu,
                     ]);

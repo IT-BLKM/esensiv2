@@ -396,3 +396,98 @@ it('shows the deferral status, reason, and deferred balance to the employee', fu
         ->assertOk()
         ->assertSee('Ditangguhkan tahun 2026 (dibawa penuh ke 2027)');
 });
+
+it('splits a deferral that crosses the year boundary per calendar year', function () {
+    $this->travelTo(CarbonImmutable::parse('2025-12-01 09:00:00', 'Asia/Jakarta'));
+
+    $admin = adminPenangguh();
+    [, $pegawai] = pegawaiPenangguh();
+    jadwalkanPenangguh($pegawai);
+    $c01 = cutiPenangguh();
+    $pengajuan = pengajuanPenangguh($pegawai, $c01, [
+        'tanggal_mulai' => '2025-12-29', // Senin
+        'tanggal_berakhir' => '2026-01-05', // Senin
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $pengajuan))
+        ->assertSessionHas('success');
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.tangguhkan', $pengajuan), ['alasan' => 'Perpanjangan cuti'])
+        ->assertSessionHasNoErrors();
+
+    // 3 hari kerja di Desember 2025, 3 hari kerja di Januari 2026.
+    expect(
+        SaldoCuti::query()
+            ->where('ditangguhkan', true)
+            ->orderBy('tahun_sumber')
+            ->pluck('saldo', 'tahun_sumber')
+            ->all()
+    )->toBe([2025 => 3, 2026 => 3]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.batalTangguhan', $pengajuan))
+        ->assertSessionHasNoErrors();
+
+    expect(SaldoCuti::query()->where('ditangguhkan', true)->exists())->toBeFalse();
+});
+
+it('does not overwrite an admin-entered balance when syncing a deferral', function () {
+    $admin = adminPenangguh();
+    [, $pegawai] = pegawaiPenangguh();
+    jadwalkanPenangguh($pegawai);
+    $c01 = cutiPenangguh();
+
+    SaldoCuti::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => $c01->id,
+        'tahun_sumber' => 2026,
+        'saldo' => 5,
+        'ditangguhkan' => false,
+        'sumber' => SaldoCuti::SUMBER_ADMIN,
+    ]);
+
+    $pengajuan = pengajuanPenangguh($pegawai, $c01);
+    setujuiLaluTangguhkan($admin, $pengajuan);
+
+    $baris = SaldoCuti::query()
+        ->where('id_pegawai', $pegawai->id)
+        ->where('id_cuti', $c01->id)
+        ->where('tahun_sumber', 2026)
+        ->where('ditangguhkan', false)
+        ->first();
+
+    expect($baris?->saldo)->toBe(5)
+        ->and($baris?->sumber)->toBe(SaldoCuti::SUMBER_ADMIN);
+});
+
+it('recalculates only a system rollover row when a deferral is synced', function () {
+    $admin = adminPenangguh();
+    [, $pegawai] = pegawaiPenangguh();
+    jadwalkanPenangguh($pegawai);
+    $c01 = cutiPenangguh();
+
+    SaldoCuti::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => $c01->id,
+        'tahun_sumber' => 2026,
+        'saldo' => 6,
+        'ditangguhkan' => false,
+        'sumber' => SaldoCuti::SUMBER_ROLLOVER,
+    ]);
+
+    $pengajuan = pengajuanPenangguh($pegawai, $c01);
+    setujuiLaluTangguhkan($admin, $pengajuan);
+
+    $baris = SaldoCuti::query()
+        ->where('id_pegawai', $pegawai->id)
+        ->where('id_cuti', $c01->id)
+        ->where('tahun_sumber', 2026)
+        ->where('ditangguhkan', false)
+        ->first();
+
+    // 10 hari ditangguhkan → sisa kuota 2 → rollover dibetulkan jadi 2.
+    expect($baris?->saldo)->toBe(2)
+        ->and($baris?->sumber)->toBe(SaldoCuti::SUMBER_ROLLOVER);
+});

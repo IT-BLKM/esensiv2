@@ -35,7 +35,7 @@ class SimpanSaldoAwalCutiAction
                         'tahun_sumber' => $tahunSumber,
                         'ditangguhkan' => false,
                     ],
-                    ['saldo' => max(0, min((int) $saldo, $maksBawa))],
+                    ['saldo' => max(0, min((int) $saldo, $maksBawa)), 'sumber' => SaldoCuti::SUMBER_ADMIN],
                 );
             }
         });

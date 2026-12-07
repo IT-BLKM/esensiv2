@@ -14,11 +14,14 @@ use App\Models\SaldoCuti;
  * - Kuota tahunan dari master `cuti.kuota` (12).
  * - Tabungan = `saldo_cuti` tahun_sumber Y-2 dan Y-1. Tabungan biasa
  *   dibatasi `cuti.maks_bawa` (6); baris ditangguhkan (#176) dibawa penuh
- *   tanpa batas. Tahun lebih lama diabaikan lewat filter, tanpa hapus.
+ *   tanpa batas. Tahun lebih lama diabaikan dari hasil, tanpa dihapus.
+ * - Sebelum dihitung tersedia, tabungan dipotong dulu oleh pemakaian tahun
+ *   Y-2 dan Y-1 secara FIFO: hibah tabungan berlaku dua tahun, sehingga
+ *   yang sudah dipakai tahun lalu tidak boleh muncul lagi tahun ini.
  * - Pemakaian tahun berjalan dibebankan FIFO: tabungan paling lama dulu,
  *   baru kuota tahun berjalan. Hari yang sedang ditangguhkan diperlakukan
  *   seperti pemakaian — keluar dari sisa tahun ini, masuk kembali tahun
- *   depan lewat baris ditangguhkan — sehingga tidak terhitung dobel.
+ *   depan lewat baris ditangguhkan.
  * - Jika Cuti Bersalin (C02) diambil tahun itu, kuota tahun berjalan hangus
  *   (0), tetapi tabungan lama tetap tersedia.
  * - Rollover tahun depan = min(sisa kuota tahun berjalan, maks_bawa).
@@ -64,40 +67,86 @@ class HitungSisaTahunanAction
             ->where('ditangguhkan', true)
             ->sum('saldo');
 
+        /*
+         * Hibah yang masih bisa berpengaruh tahun ini berasal dari Y-4 s.d.
+         * Y-1: hibah Y-4 masih berlaku di Y-2 (tahun kedua), sehingga bisa
+         * menyerap pemakaian Y-2 lebih dulu daripada hibah Y-3/Y-2. Hibah
+         * yang lebih lama sudah kedaluwarsa sebelum Y-2.
+         */
         $saldoTabungan = SaldoCuti::query()
             ->where('id_pegawai', $pegawai->id)
             ->where('id_cuti', $cuti->id)
-            ->whereBetween('tahun_sumber', [$tahun - 2, $tahun - 1])
+            ->whereBetween('tahun_sumber', [$tahun - 4, $tahun - 1])
             ->orderBy('tahun_sumber')
+            ->orderBy('ditangguhkan')
             ->get()
             ->map(function (SaldoCuti $saldo) use ($maksBawa): array {
                 $nilai = max(0, (int) $saldo->saldo);
+                $ditangguhkan = (bool) $saldo->ditangguhkan;
+
+                // Baris ditangguhkan tidak dibatasi maks_bawa (#176).
+                $bolehDipakai = $ditangguhkan ? $nilai : min($nilai, $maksBawa);
 
                 return [
                     'tahun_sumber' => (int) $saldo->tahun_sumber,
-                    // Baris ditangguhkan tidak dibatasi maks_bawa (#176).
-                    'saldo' => $saldo->ditangguhkan ? $nilai : min($nilai, $maksBawa),
-                    'ditangguhkan' => (bool) $saldo->ditangguhkan,
+                    'saldo' => $bolehDipakai,
+                    'terpakai' => 0,
+                    'sisa' => $bolehDipakai,
+                    'ditangguhkan' => $ditangguhkan,
                 ];
             })
             ->filter(fn (array $saldo): bool => $saldo['saldo'] > 0)
-            ->values();
+            ->values()
+            ->all();
 
-        $sisaPemakaian = $terpakai + $ditangguhkan;
-        $tabungan = [];
+        // Potong hibah dengan pemakaian dua tahun sebelumnya (FIFO).
+        $pemakaianLalu = $this->hitungPemakaian->perTahun($pegawai, $cuti, $tahun - 2, $tahun - 1);
 
-        foreach ($saldoTabungan as $saldo) {
-            $dipakai = min($saldo['saldo'], $sisaPemakaian);
-            $sisaPemakaian -= $dipakai;
+        foreach ([$tahun - 2, $tahun - 1] as $tahunLalu) {
+            $sisa = $pemakaianLalu[$tahunLalu] ?? 0;
 
-            $tabungan[] = [
-                'tahun_sumber' => $saldo['tahun_sumber'],
-                'saldo' => $saldo['saldo'],
-                'terpakai' => $dipakai,
-                'sisa' => $saldo['saldo'] - $dipakai,
-                'ditangguhkan' => $saldo['ditangguhkan'],
-            ];
+            foreach ($saldoTabungan as &$saldo) {
+                if ($sisa <= 0) {
+                    break;
+                }
+
+                if ($saldo['tahun_sumber'] < $tahunLalu - 2 || $saldo['tahun_sumber'] > $tahunLalu - 1) {
+                    continue;
+                }
+
+                $pakai = min($saldo['sisa'], $sisa);
+                $saldo['sisa'] -= $pakai;
+                $saldo['terpakai'] += $pakai;
+                $sisa -= $pakai;
+            }
+
+            unset($saldo);
         }
+
+        // Pemakaian tahun berjalan hanya membebani hibah dalam jendela Y.
+        $sisaPemakaian = $terpakai + $ditangguhkan;
+
+        foreach ($saldoTabungan as &$saldo) {
+            if ($sisaPemakaian <= 0) {
+                break;
+            }
+
+            if ($saldo['tahun_sumber'] < $tahun - 2) {
+                continue;
+            }
+
+            $pakai = min($saldo['sisa'], $sisaPemakaian);
+            $saldo['sisa'] -= $pakai;
+            $saldo['terpakai'] += $pakai;
+            $sisaPemakaian -= $pakai;
+        }
+
+        unset($saldo);
+
+        $tabungan = array_values(array_filter(
+            $saldoTabungan,
+            fn (array $saldo): bool => $saldo['tahun_sumber'] >= $tahun - 2,
+        ));
 
         $sisaKuota = max(0, $kuotaEfektif - $sisaPemakaian);
         $totalTersedia = array_sum(array_column($tabungan, 'sisa')) + $sisaKuota;

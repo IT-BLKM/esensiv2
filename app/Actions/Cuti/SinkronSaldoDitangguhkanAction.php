@@ -15,13 +15,15 @@ use Carbon\CarbonImmutable;
  *
  * Dua pekerjaan dalam satu pintu supaya angka tidak pernah menyimpang:
  * 1. Baris `saldo_cuti` berflag `ditangguhkan` untuk tahun asal dihitung
- *    ulang dari seluruh pengajuan C01 berstatus ditangguhkan tahun itu
- *    (jumlah hari = hari kerja pengajuan), bukan akumulasi yang bisa salah
- *    saat penangguhan dibatalkan.
+ *    ulang dari seluruh pengajuan C01 berstatus ditangguhkan yang hari
+ *    kerjanya jatuh pada tahun itu (bukan akumulasi yang bisa salah saat
+ *    penangguhan dibatalkan). Pengajuan yang melewati pergantian tahun
+ *    dipecah: hari Desember tetap di tahun asal, hari Januari di tahun
+ *    berikutnya.
  * 2. Bila baris rollover tahun asal sudah terlanjur dibuat (misalnya cron
  *    1 Januari sudah jalan), hitung ulang `min(sisa kuota, maks_bawa)`.
- *    HitungSisaTahunanAction sudah mengurangi hari ditangguhkan dari sisa,
- *    sehingga rollover tidak menghitung hari yang sama dua kali.
+ *    Hanya baris turunan sistem (`sumber = rollover`) yang dibetulkan;
+ *    isian admin/ETL tidak pernah ditimpa.
  */
 class SinkronSaldoDitangguhkanAction
 {
@@ -50,9 +52,13 @@ class SinkronSaldoDitangguhkanAction
                     'tahun_sumber' => $tahun,
                     'saldo' => $jumlah,
                     'ditangguhkan' => true,
+                    'sumber' => SaldoCuti::SUMBER_DITANGGUHKAN,
                 ]);
             } else {
-                $baris->update(['saldo' => $jumlah]);
+                $baris->update([
+                    'saldo' => $jumlah,
+                    'sumber' => SaldoCuti::SUMBER_DITANGGUHKAN,
+                ]);
             }
         } elseif ($baris !== null) {
             $baris->delete();
@@ -62,8 +68,8 @@ class SinkronSaldoDitangguhkanAction
     }
 
     /**
-     * Total hari kerja seluruh pengajuan C01 yang sedang ditangguhkan pada
-     * tahun asal tersebut.
+     * Total hari kerja pengajuan C01 yang sedang ditangguhkan dan jatuh pada
+     * tahun tersebut.
      */
     private function hitungHariDitangguhkan(Pegawai $pegawai, Cuti $cuti, int $tahun): int
     {
@@ -72,25 +78,35 @@ class SinkronSaldoDitangguhkanAction
             ->where('id_cuti', $cuti->id)
             ->where('jenis', 'cuti')
             ->where('status', 'ditangguhkan')
-            ->whereBetween('tanggal_mulai', ["{$tahun}-01-01", "{$tahun}-12-31"])
+            ->where('tanggal_mulai', '<=', "{$tahun}-12-31")
+            ->where('tanggal_berakhir', '>=', "{$tahun}-01-01")
             ->get();
 
+        $awalTahun = CarbonImmutable::create($tahun, 1, 1)->startOfDay();
+        $akhirTahun = CarbonImmutable::create($tahun, 12, 31)->startOfDay();
         $jumlah = 0;
 
         foreach ($daftar as $pengajuan) {
-            $jumlah += count(($this->daftarHariKerja)(
-                $pegawai,
-                CarbonImmutable::parse((string) $pengajuan->tanggal_mulai)->startOfDay(),
-                CarbonImmutable::parse((string) $pengajuan->tanggal_berakhir)->startOfDay(),
-            ));
+            $mulai = CarbonImmutable::parse((string) $pengajuan->tanggal_mulai)->startOfDay();
+            $selesai = CarbonImmutable::parse((string) $pengajuan->tanggal_berakhir)->startOfDay();
+
+            $mulai = $mulai->greaterThan($awalTahun) ? $mulai : $awalTahun;
+            $selesai = $selesai->lessThan($akhirTahun) ? $selesai : $akhirTahun;
+
+            if ($selesai->lessThan($mulai)) {
+                continue;
+            }
+
+            $jumlah += count(($this->daftarHariKerja)($pegawai, $mulai, $selesai));
         }
 
         return $jumlah;
     }
 
     /**
-     * Baris rollover hanya dibetulkan bila sudah ada; bila belum, rollover
-     * tahun depan akan menghitung sendiri dengan sisa yang sudah benar.
+     * Baris rollover hanya dibetulkan bila sudah ada dan memang dibuat
+     * sistem; bila belum, rollover tahun depan akan menghitung sendiri
+     * dengan sisa yang sudah benar.
      */
     private function betulkanRollover(Pegawai $pegawai, Cuti $cuti, int $tahun): void
     {
@@ -102,7 +118,7 @@ class SinkronSaldoDitangguhkanAction
             ->lockForUpdate()
             ->first();
 
-        if ($rollover === null) {
+        if ($rollover === null || $rollover->sumber !== SaldoCuti::SUMBER_ROLLOVER) {
             return;
         }
 
