@@ -23,8 +23,9 @@
             @endif
 
             @if (session('passwordSekali'))
+                @php($passwordSekali = \Illuminate\Support\Facades\Crypt::decryptString(session('passwordSekali')))
                 <x-alert variant="warning" class="mb-4" title="Simpan password ini sekarang">
-                    <code class="rounded bg-white px-2 py-1 font-mono text-sm">{{ session('passwordSekali') }}</code>
+                    <code class="rounded bg-white px-2 py-1 font-mono text-sm">{{ $passwordSekali }}</code>
                     <p class="mt-1">Password acak ini hanya ditampilkan sekali. Sampaikan ke pegawai sekarang; sistem tidak menyimpannya dalam bentuk plaintext.</p>
                 </x-alert>
             @endif

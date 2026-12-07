@@ -8,6 +8,7 @@ use App\Models\Pegawai;
 use App\Models\TukinPeriode;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 class TukinPeriodeController extends Controller
 {
@@ -19,17 +20,20 @@ class TukinPeriodeController extends Controller
         $user = $request->user();
         $data = $request->validated();
 
-        TukinPeriode::query()->updateOrCreate(
-            ['tahun' => (int) $data['tahun'], 'bulan' => (int) $data['bulan']],
-            [
+        DB::transaction(function () use ($data, $user): void {
+            // Baris yang sama dikunci oleh penyimpanan presensi, sehingga
+            // tidak ada presensi yang masuk setelah periode dikunci.
+            $periode = TukinPeriode::kunci((int) $data['tahun'], (int) $data['bulan']);
+
+            $periode->update([
                 'terkunci' => true,
                 'dikunci_oleh' => $user->id,
                 'dikunci_pada' => now(),
                 'dibuka_oleh' => null,
                 'dibuka_pada' => null,
                 'catatan' => $data['catatan'] ?? null,
-            ],
-        );
+            ]);
+        });
 
         return redirect()->route('admin.tukin.index', [
             'bulan' => $data['bulan'],
@@ -44,11 +48,18 @@ class TukinPeriodeController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $tukinPeriode->update([
-            'terkunci' => false,
-            'dibuka_oleh' => $user->id,
-            'dibuka_pada' => now(),
-        ]);
+        DB::transaction(function () use ($tukinPeriode, $user): void {
+            $periode = TukinPeriode::query()
+                ->whereKey($tukinPeriode->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $periode->update([
+                'terkunci' => false,
+                'dibuka_oleh' => $user->id,
+                'dibuka_pada' => now(),
+            ]);
+        });
 
         return redirect()->route('admin.tukin.index', [
             'bulan' => $tukinPeriode->bulan,

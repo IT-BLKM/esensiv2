@@ -14,6 +14,7 @@ use App\Http\Requests\UpdatePegawaiRequest;
 use App\Models\Pegawai;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\View\View;
 
 class PegawaiController extends Controller
@@ -50,7 +51,7 @@ class PegawaiController extends Controller
 
         return redirect()->route('admin.pegawai.index')
             ->with('success', "Pegawai {$hasil['pegawai']->nama} berhasil ditambahkan.")
-            ->with('passwordSekali', $hasil['passwordAwal']);
+            ->with('passwordSekali', Crypt::encryptString($hasil['passwordAwal']));
     }
 
     public function edit(Pegawai $pegawai, CariDepartemenAction $cari): View

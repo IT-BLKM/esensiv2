@@ -223,13 +223,14 @@ Route::middleware('auth')->group(function () {
 });
 
 /*
- * Satu guard `web`, satu halaman login. Throttle 5 percobaan/menit mengunci
- * route login sesuai docs/panduan-kolaborasi.md §13 aturan 7.
+ * Satu guard `web`, satu halaman login. Throttle `login` membatasi 5
+ * percobaan/menit per identitas + IP dan 10 percobaan/menit per IP
+ * (lihat AppServiceProvider), sesuai docs/panduan-kolaborasi.md §13 aturan 7.
  */
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
     Route::post('/login', [AuthController::class, 'store'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:login')
         ->name('login.store');
 });
 
