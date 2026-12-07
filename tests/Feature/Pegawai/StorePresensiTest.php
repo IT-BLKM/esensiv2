@@ -171,6 +171,41 @@ it('uses the rolling WFH shift and skips the radius for the scheduled group', fu
     expect(Presensi::query()->sole()->id_jam_kerja)->toBe($wfh->id);
 });
 
+it('uses the shift recorded at check-in when checking out after a WFH setting change', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pegawai->update(['kelompok' => 'A']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor', 'jam_pulang' => '17:00:00']);
+    $wfh = JamKerja::factory()->create([
+        'kode' => 'JWFH',
+        'nama' => 'Work From Home',
+        'wfh' => true,
+        'jam_pulang' => '16:00:00',
+    ]);
+    jadwalkanStorePresensi($pegawai, $kantor);
+
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
+    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertCreated();
+
+    expect(Presensi::query()->sole()->id_jam_kerja)->toBe($wfh->id);
+
+    // Admin mematikan rolling WFH di tengah hari; shift pulang harus tetap
+    // mengikuti baris yang tercatat saat masuk.
+    Pengaturan::simpan('wfh_aktif', '0');
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:30:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar', koordinat: koordinatLuarPresensi()))
+        ->assertOk()
+        ->assertJsonPath('type', 'keluar');
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:30:00');
+});
+
 it('keeps the radius check for the group that is not WFH', function () {
     [$user, $pegawai] = akunStorePresensi();
     $pegawai->update(['kelompok' => 'B']);

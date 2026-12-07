@@ -169,6 +169,18 @@ it('lets the ketua approve a pengajuan and records the ketua as the approver', f
     expect(Presensi::query()->where('id_pengajuan', $pengajuan->id)->count())->toBe(2);
 });
 
+it('does not let the ketua approve their own pengajuan', function () {
+    [$ketua, $pegawaiKetua] = akunKetuaPersetujuan();
+    $pengajuan = pengajuanPendingPersetujuanKetua($pegawaiKetua);
+
+    $this->actingAs($ketua)
+        ->post(route('admin.pengajuan.approve', $pengajuan))
+        ->assertForbidden();
+
+    expect($pengajuan->refresh()->status)->toBe('pending')
+        ->and($pengajuan->disetujui_oleh)->toBeNull();
+});
+
 it('lets the ketua reject a pengajuan with the reason recorded', function () {
     [$ketua] = akunKetuaPersetujuan();
     [, $pemilik] = pemilikPengajuanPersetujuanKetua();

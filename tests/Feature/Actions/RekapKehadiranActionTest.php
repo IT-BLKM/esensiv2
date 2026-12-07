@@ -77,6 +77,19 @@ it('separates on-time from late rows in the monthly recap', function () {
         ->toBe($bulan['totalHari']);
 });
 
+it('does not count future rows in totalHari', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftUntukRekap();
+
+    buatPresensiRekap($pegawai, '2026-11-10', 'hadir', $shift);
+    buatPresensiRekap($pegawai, '2026-11-28', 'cuti'); // setelah hari ini (25 Nov)
+
+    $bulan = app(RekapKehadiranAction::class)($pegawai)['bulanIni'];
+
+    expect($bulan['totalHari'])->toBe(1)
+        ->and($bulan['cuti'])->toBe(0);
+});
+
 it('uses the shift schedule as the late boundary instead of a fixed time', function () {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftUntukRekap('JK02');

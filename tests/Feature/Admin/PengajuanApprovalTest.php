@@ -91,6 +91,34 @@ function buatPengajuanApproval(Pegawai $pegawai, Cuti $cuti, array $atribut = []
     ], $atribut));
 }
 
+it('rejects a second approval that would exceed the C01 quota', function () {
+    $admin = adminPengajuanApproval();
+    [, $pegawai] = akunPengajuanApproval();
+    $cuti = cutiPengajuanApproval();
+    $shift = shiftPengajuanApproval();
+
+    jadwalkanPengajuanApproval($pegawai, $shift);
+
+    $pertama = buatPengajuanApproval($pegawai, $cuti, [
+        'tanggal_mulai' => '2026-11-02',
+        'tanggal_berakhir' => '2026-11-11', // 8 hari kerja
+    ]);
+    $kedua = buatPengajuanApproval($pegawai, $cuti, [
+        'tanggal_mulai' => '2026-11-12',
+        'tanggal_berakhir' => '2026-11-23', // 8 hari kerja, total 16 > kuota 12
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $pertama))
+        ->assertSessionHas('success');
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $kedua))
+        ->assertSessionHasErrors('pengajuan');
+
+    expect($kedua->refresh()->status)->toBe('pending');
+});
+
 it('approves within one transaction and creates presensi only for working days', function () {
     $admin = adminPengajuanApproval();
     [, $pegawai] = akunPengajuanApproval();

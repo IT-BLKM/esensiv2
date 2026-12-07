@@ -7,6 +7,7 @@ use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\Pengaturan;
 use App\Models\Presensi;
+use App\Models\TukinPeriode;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -433,4 +434,17 @@ it("exposes the WFH flag of today's shift", function () {
         ->assertSee('data-wfh="1"', false)
         ->assertSee('>WFH</span>', false)
         ->assertSee('Shift WFH — lokasi tetap direkam untuk riwayat, radius kantor tidak berlaku.');
+});
+
+it('shows the locked mode after check-in when the payroll period is locked', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, shiftHalamanPresensi());
+    buatPresensiHalamanPresensi($pegawai); // sudah masuk, belum absen pulang
+    TukinPeriode::query()->create(['tahun' => 2026, 'bulan' => 11, 'terkunci' => true]);
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('Periode TUKIN terkunci')
+        ->assertSee('data-bisa-absen="0"', false)
+        ->assertDontSee('Absen Pulang');
 });

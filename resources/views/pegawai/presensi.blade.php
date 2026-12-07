@@ -35,7 +35,7 @@
                 $mode = 'selesai';
                 $labelStatus = 'Presensi selesai';
                 $variantStatus = 'success';
-            } elseif ($periodeTerkunci && $status === null) {
+            } elseif ($periodeTerkunci) {
                 $mode = 'terkunci';
                 $labelStatus = 'Periode TUKIN terkunci';
                 $variantStatus = 'warning';

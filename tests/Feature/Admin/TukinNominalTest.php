@@ -88,3 +88,22 @@ it('rejects duplicate nominal for the same jabatan', function () {
         'jabatan' => 'Nominal untuk jabatan ini sudah ada.',
     ]);
 });
+
+it('shows the create and edit forms and deletes a nominal', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $nominal = TukinNominal::query()->create(['jabatan' => 'Staf Program', 'nominal' => 10000000]);
+
+    $this->actingAs($admin)->get(route('admin.tukin-nominal.create'))
+        ->assertOk()
+        ->assertSee('Tambah nominal TUKIN');
+
+    $this->actingAs($admin)->get(route('admin.tukin-nominal.edit', $nominal))
+        ->assertOk()
+        ->assertSee('Ubah nominal TUKIN')
+        ->assertSee('Staf Program');
+
+    $this->actingAs($admin)->delete(route('admin.tukin-nominal.destroy', $nominal))
+        ->assertRedirect(route('admin.tukin-nominal.index'));
+
+    expect(TukinNominal::query()->count())->toBe(0);
+});

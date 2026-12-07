@@ -23,7 +23,7 @@ class LengkapiTukinAction
     {
         $koreksiPersen = round((float) $koreksi->sum('persen'), 2);
         $totalPersenAwal = (float) ($hasil['ringkasan']['totalPersen'] ?? 0);
-        $totalPersenAkhir = round($totalPersenAwal + $koreksiPersen, 2);
+        $totalPersenAkhir = max(0.0, min(100.0, round($totalPersenAwal + $koreksiPersen, 2)));
         $potonganNominal = $nominal === null
             ? null
             : (int) round($nominal * $totalPersenAkhir / 100);

@@ -150,7 +150,7 @@
                         <x-badge variant="warning">Periode terkunci</x-badge>
                         @if ($periode?->dikunci_pada)
                             <p class="text-xs text-gray-600">
-                                Dikunci {{ $periode->dikunci_pada->format('d-m-Y H:i') }}
+                                Dikunci {{ $periode->dikunci_pada->timezone(config('presensi.zona_waktu', 'Asia/Jakarta'))->format('d-m-Y H:i') }} WIB
                                 oleh {{ $periode->dikunciOleh?->nama ?? 'admin' }}.
                             </p>
                         @endif

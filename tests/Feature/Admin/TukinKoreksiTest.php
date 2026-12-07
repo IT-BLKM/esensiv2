@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Tukin\LengkapiTukinAction;
 use App\Models\JamKerja;
 use App\Models\Pegawai;
 use App\Models\Presensi;
@@ -104,4 +105,29 @@ it('allows corrections even when the period is locked', function () {
     ])->assertRedirect();
 
     expect(TukinKoreksi::query()->count())->toBe(1);
+});
+
+it('clamps the final percentage and nominal to 0..100 after corrections', function () {
+    $admin = User::factory()->admin()->create();
+    $pegawai = Pegawai::factory()->create();
+
+    $buatKoreksi = fn (float $persen): TukinKoreksi => TukinKoreksi::query()->create([
+        'id_pegawai' => $pegawai->id,
+        'tahun' => 2026,
+        'bulan' => 11,
+        'persen' => $persen,
+        'alasan' => 'Uji batas',
+        'dibuat_oleh' => $admin->id,
+    ])->load('pembuat');
+
+    $action = app(LengkapiTukinAction::class);
+    $dasar = ['ringkasan' => ['totalPersen' => 2.5], 'baris' => [['persenTotal' => 2.5]]];
+
+    $negatif = $action($dasar, 1000000, collect([$buatKoreksi(-100.0)]));
+    $positif = $action($dasar, 1000000, collect([$buatKoreksi(100.0)]));
+
+    expect($negatif['ringkasan']['totalPersenAkhir'])->toBe(0.0)
+        ->and($negatif['ringkasan']['potonganNominal'])->toBe(0)
+        ->and($positif['ringkasan']['totalPersenAkhir'])->toBe(100.0)
+        ->and($positif['ringkasan']['potonganNominal'])->toBe(1000000);
 });

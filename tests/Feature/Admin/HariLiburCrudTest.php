@@ -43,6 +43,24 @@ it('shows the holiday calendar', function () {
         ->assertSee(Carbon::parse($libur->tanggal)->locale('id')->translatedFormat('l, d F Y'));
 });
 
+it('shows the create and edit forms', function () {
+    $libur = HariLibur::factory()->create([
+        'tanggal' => '2026-12-25',
+        'nama' => 'Hari Raya Natal',
+    ]);
+    $admin = adminHariLibur();
+
+    $this->actingAs($admin)->get(route('admin.hari-libur.create'))
+        ->assertOk()
+        ->assertSee('Tambah hari libur');
+
+    $this->actingAs($admin)->get(route('admin.hari-libur.edit', $libur))
+        ->assertOk()
+        ->assertSee('Ubah hari libur')
+        ->assertSee('Hari Raya Natal')
+        ->assertSee('2026-12-25');
+});
+
 it('warns when the current year has no holiday yet', function () {
     $tahunIni = Carbon::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
 

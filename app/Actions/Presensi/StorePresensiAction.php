@@ -65,19 +65,9 @@ class StorePresensiAction
         $jenis = $data['jenis'];
         $konfirmasiPulangCepat = (bool) ($data['konfirmasi_pulang_cepat'] ?? false);
         $koordinat = $this->normalisasiKoordinat($data['koordinat']);
-        $shift = $this->shiftHariIni($pegawai, $sekarang);
 
         $dlHariIni = ($this->cariDlHariIni)($pegawai, $sekarang);
         $dlSetengah = $dlHariIni?->mode_dl === Pengajuan::MODE_DL_SETENGAH;
-
-        /*
-         * Shift WFH (#160) boleh absen dari luar radius kantor. Koordinat
-         * tetap diminta dan direkam untuk riwayat; hanya validasi radius
-         * yang dilewati. Wajah tetap wajib terdeteksi.
-         */
-        if (! $shift->wfh) {
-            $this->pastikanDalamRadius($koordinat);
-        }
 
         [$isiFoto, $ekstensiFoto] = $this->bacaFoto($data['foto']);
 
@@ -91,7 +81,6 @@ class StorePresensiAction
                 $koordinat,
                 $isiFoto,
                 $ekstensiFoto,
-                $shift,
                 $sekarang,
                 $dlHariIni,
                 $dlSetengah,
@@ -102,6 +91,25 @@ class StorePresensiAction
                     ->where('tgl_presensi', $sekarang->toDateString())
                     ->lockForUpdate()
                     ->first();
+
+                /*
+                 * Shift pulang mengikuti shift yang tercatat saat masuk, bukan
+                 * jadwal efektif hari ini (bisa berubah bila admin mengubah
+                 * rolling WFH di tengah hari). Shift masuk memakai jadwal efektif.
+                 */
+                $shiftTercatat = $presensi?->jamKerja;
+                $shift = $jenis === 'keluar' && $shiftTercatat instanceof JamKerja
+                    ? $shiftTercatat
+                    : $this->shiftHariIni($pegawai, $sekarang);
+
+                /*
+                 * Shift WFH (#160) boleh absen dari luar radius kantor. Koordinat
+                 * tetap diminta dan direkam untuk riwayat; hanya validasi radius
+                 * yang dilewati. Wajah tetap wajib terdeteksi.
+                 */
+                if (! $shift->wfh) {
+                    $this->pastikanDalamRadius($koordinat);
+                }
 
                 if ($presensi !== null && $presensi->status !== 'hadir') {
                     throw PresensiException::statusHariIni($presensi->status);

@@ -67,7 +67,7 @@ class LaporanSemuaPegawaiAction
         $presensi = Presensi::query()
             ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])
             ->whereBetween('tgl_presensi', [$awal->toDateString(), $akhir->toDateString()])
-            ->get(['id_pegawai', 'id_jam_kerja', 'id_pengajuan', 'tgl_presensi', 'jam_masuk', 'jam_keluar', 'status'])
+            ->get(['id', 'id_pegawai', 'id_jam_kerja', 'id_pengajuan', 'tgl_presensi', 'jam_masuk', 'jam_keluar', 'status'])
             ->groupBy('id_pegawai');
 
         $baris = [];
