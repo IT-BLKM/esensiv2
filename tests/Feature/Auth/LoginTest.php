@@ -3,6 +3,7 @@
 use App\Models\Pegawai;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -75,6 +76,19 @@ it('rejects an unknown NIP with a generic error message', function () {
     ])->assertSessionHasErrors(['identitas' => 'Email/NIP atau password salah.']);
 
     $this->assertGuest();
+});
+
+it('still verifies a hash when the identity is unknown', function () {
+    Hash::spy();
+
+    $this->post(route('login.store'), [
+        'identitas' => '000000000000000000',
+        'password' => 'rahasia123',
+    ])->assertSessionHasErrors(['identitas' => 'Email/NIP atau password salah.']);
+
+    // Satu verifikasi tetap berjalan agar waktu respons tidak membocorkan
+    // apakah identitas terdaftar atau tidak.
+    Hash::shouldHaveReceived('check')->once();
 });
 
 it('rejects a wrong password with the same generic error message', function () {

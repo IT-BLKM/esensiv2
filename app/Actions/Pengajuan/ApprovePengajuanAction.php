@@ -4,6 +4,7 @@ namespace App\Actions\Pengajuan;
 
 use App\Actions\Cuti\HitungSisaCutiAction;
 use App\Models\Cuti;
+use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\Presensi;
 use App\Models\TukinPeriode;
@@ -61,8 +62,17 @@ class ApprovePengajuanAction
                     ]);
                 }
 
+                /*
+                 * Kunci data pegawai: dua approval berbeda untuk pegawai yang
+                 * sama harus berjalan berurutan agar pengecekan tumpang tindih
+                 * melihat keputusan transaksi sebelumnya.
+                 */
+                Pegawai::query()->whereKey($terkunci->id_pegawai)->lockForUpdate()->first();
+
                 $mulai = CarbonImmutable::parse((string) $terkunci->tanggal_mulai)->startOfDay();
                 $selesai = CarbonImmutable::parse((string) $terkunci->tanggal_berakhir)->startOfDay();
+
+                TukinPeriode::kunciRentang($mulai, $selesai);
 
                 if (TukinPeriode::adaTerkunciDalamRentang($mulai, $selesai)) {
                     throw ValidationException::withMessages([

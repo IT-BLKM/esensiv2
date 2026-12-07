@@ -5,11 +5,15 @@ namespace App\Providers;
 use App\Models\Pegawai;
 use App\Policies\PegawaiPolicy;
 use App\Services\Hashing\LegacyAwareHasher;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Hashing\Argon2IdHasher;
 use Illuminate\Hashing\BcryptHasher;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,6 +48,21 @@ class AppServiceProvider extends ServiceProvider
                 new Argon2IdHasher($app['config']->get('hashing.argon', [])),
                 new BcryptHasher($app['config']->get('hashing.bcrypt', [])),
             );
+        });
+
+        /*
+         * Login dibatasi per identitas + IP (5/menit) dan per IP (10/menit).
+         * Batas per IP saja membuat satu kantor di balik NAT saling mengunci;
+         * batas identitas membuat satu akun tidak bisa dicoba tanpa henti
+         * hanya dengan mengganti-ganti akun dari IP yang sama.
+         */
+        RateLimiter::for('login', function (Request $request): array {
+            $identitas = Str::lower((string) $request->input('identitas'));
+
+            return [
+                Limit::perMinute(5)->by('login|'.$identitas.'|'.$request->ip()),
+                Limit::perMinute(10)->by('login-ip|'.$request->ip()),
+            ];
         });
     }
 }

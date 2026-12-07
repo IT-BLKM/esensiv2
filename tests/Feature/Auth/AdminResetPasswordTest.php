@@ -5,6 +5,8 @@ use App\Models\PasswordResetLog;
 use App\Models\Pegawai;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 use function Pest\Laravel\mock;
@@ -67,7 +69,7 @@ it('generates a strong password, hashes it, and records who reset it', function 
         ->assertSessionHas('passwordSekali')
         ->assertSessionHasNoErrors();
 
-    $password = session('passwordSekali');
+    $password = Crypt::decryptString(session('passwordSekali'));
     $user = User::findOrFail($targetUserId);
 
     expect($password)->not->toBe('123456')
@@ -92,9 +94,28 @@ it('ignores a client supplied password instead of using 123456', function () {
         'password_confirmation' => '123456',
     ])->assertSessionHasNoErrors();
 
-    expect(session('passwordSekali'))->not->toBe('123456')
+    expect(Crypt::decryptString(session('passwordSekali')))->not->toBe('123456')
         ->and(Hash::check('123456', $pegawai->user->fresh()->password))->toBeFalse()
         ->and(PasswordResetLog::count())->toBe(1);
+});
+
+it('revokes every session of the target user and rotates the remember token', function () {
+    config(['session.driver' => 'database']);
+
+    $pegawai = pegawaiUntukReset();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $pegawai->user->forceFill(['remember_token' => 'token-lama'])->save();
+
+    DB::table('sessions')->insert([
+        ['id' => 'sesi-pegawai-1', 'user_id' => $pegawai->user_id, 'ip_address' => '127.0.0.1', 'user_agent' => 'uji', 'payload' => 'x', 'last_activity' => now()->timestamp],
+        ['id' => 'sesi-pegawai-2', 'user_id' => $pegawai->user_id, 'ip_address' => '127.0.0.1', 'user_agent' => 'uji', 'payload' => 'x', 'last_activity' => now()->timestamp],
+    ]);
+
+    $this->actingAs($admin)->post(route('admin.pegawai.password.update', $pegawai))
+        ->assertSessionHasNoErrors();
+
+    expect(DB::table('sessions')->where('user_id', $pegawai->user_id)->exists())->toBeFalse()
+        ->and($pegawai->user->fresh()->remember_token)->not->toBe('token-lama');
 });
 
 it('only accepts POST for the reset action', function () {

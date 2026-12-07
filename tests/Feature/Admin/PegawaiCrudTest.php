@@ -7,6 +7,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
@@ -157,8 +158,10 @@ it('creates a pegawai and its user with a hashed generated password', function (
     ])
         ->assertRedirect(route('admin.pegawai.index'))
         ->assertSessionHas('success', 'Pegawai Budi Santoso berhasil ditambahkan.')
-        ->assertSessionHas('passwordSekali', 'Sekali123!')
+        ->assertSessionHas('passwordSekali')
         ->assertSessionHasNoErrors();
+
+    expect(Crypt::decryptString(session('passwordSekali')))->toBe('Sekali123!');
 
     $pegawai = Pegawai::firstOrFail();
 

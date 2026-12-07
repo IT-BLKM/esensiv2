@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Status kunci periode payroll TUKIN per bulan.
@@ -78,5 +79,44 @@ class TukinPeriode extends Model
         }
 
         return false;
+    }
+
+    /**
+     * Pastikan baris periode ada lalu kunci untuk transaksi berjalan.
+     *
+     * Baris yang sama menjadi mutex antara penyimpanan presensi dan
+     * penguncian periode: pengecekan `terkunci` di luar transaksi saja tidak
+     * cukup karena admin bisa mengunci di antara cek dan insert.
+     */
+    public static function kunci(int $tahun, int $bulan): self
+    {
+        DB::table('tukin_periode')->insertOrIgnore([
+            'tahun' => $tahun,
+            'bulan' => $bulan,
+            'terkunci' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return static::query()
+            ->where('tahun', $tahun)
+            ->where('bulan', $bulan)
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    /**
+     * Kunci semua baris periode dalam rentang, urut dari bulan paling awal
+     * agar urutan penguncian selalu sama dan tidak deadlock.
+     */
+    public static function kunciRentang(CarbonInterface $mulai, CarbonInterface $selesai): void
+    {
+        $bulan = $mulai->copy()->startOfMonth();
+        $akhir = $selesai->copy()->startOfMonth();
+
+        while ($bulan->lte($akhir)) {
+            static::kunci((int) $bulan->year, (int) $bulan->month);
+            $bulan = $bulan->addMonth();
+        }
     }
 }

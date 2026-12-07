@@ -355,7 +355,7 @@ buat branch  ──►  kerja  ──►  pint + pest hijau  ──►  commit +
 | 4 | **Satu guard `web`, satu halaman login, redirect by role** | dua guard, dua login, dua logout (`/proseslogin`, `/prosesloginadmin`) |
 | 5 | **Otorisasi di Policy**, bukan cek `role` di dalam controller | logika akses tercecer & mudah terlewat |
 | 6 | **Validasi input di FormRequest** | validasi tercampur di controller |
-| 7 | **`throttle:5,1` di login + pesan error generik** | brute force tanpa jejak |
+| 7 | **`throttle:login` di login + pesan error generik** | brute force tanpa jejak; batas per IP saja mudah dilewati banyak IP |
 | 8 | **Hanya sintaks array** `[X::class, 'method']` | string `'App\Http\Controllers\X@method'` (gaya Laravel ≤8) |
 | 9 | **Satu resource `Cuti`**, jenis = data (C01–C04), bukan 4 controller | `Dinasluar` + `Cutisakit` + `Izincuti` + `Cuti` saling duplikat |
 
@@ -365,7 +365,7 @@ buat branch  ──►  kerja  ──►  pint + pest hijau  ──►  commit +
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
     Route::post('/login', [AuthController::class, 'store'])
-        ->middleware('throttle:5,1')->name('login.store');
+        ->middleware('throttle:login')->name('login.store');
 });
 
 Route::middleware('auth')->group(function () {

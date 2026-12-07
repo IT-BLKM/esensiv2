@@ -3,6 +3,7 @@
 namespace App\Actions\Pengajuan;
 
 use App\Actions\Cuti\SinkronSaldoDitangguhkanAction;
+use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\Presensi;
 use App\Models\TukinPeriode;
@@ -60,6 +61,9 @@ class BatalkanTangguhanPengajuanAction
 
             $mulai = CarbonImmutable::parse((string) $terkunci->tanggal_mulai)->startOfDay();
             $selesai = CarbonImmutable::parse((string) $terkunci->tanggal_berakhir)->startOfDay();
+
+            Pegawai::query()->whereKey($pegawai->id)->lockForUpdate()->first();
+            TukinPeriode::kunciRentang($mulai, $selesai);
 
             if (TukinPeriode::adaTerkunciDalamRentang($mulai, $selesai)) {
                 throw ValidationException::withMessages([

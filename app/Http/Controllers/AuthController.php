@@ -15,6 +15,12 @@ use Illuminate\View\View;
 
 class AuthController extends Controller
 {
+    /**
+     * Hash tetap untuk menyetarakan waktu verifikasi saat identitas tidak
+     * ditemukan. Bukan rahasia dan tidak pernah cocok dengan input pengguna.
+     */
+    private const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$bE9BU3cucGpTOGtLckl4ag$XY6yKTedaNfxZTI/YFcajziDe9x1itaqqyNPM+orf+g';
+
     public function create(): View
     {
         return view('auth.login');
@@ -22,17 +28,27 @@ class AuthController extends Controller
 
     public function store(LoginRequest $request): RedirectResponse
     {
-        $credentials = $this->credentialsFor(
-            $request->validated('identitas'),
-            $request->validated('password'),
-        );
+        $identitas = (string) $request->validated('identitas');
+        $password = (string) $request->validated('password');
+        $user = $this->cariPengguna($identitas);
 
-        if ($credentials === null || ! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
-            Log::warning('Percobaan login gagal.', [
-                'identitas' => $request->validated('identitas'),
-                'ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
+        if ($user === null) {
+            /*
+             * Selalu jalankan satu verifikasi hash: tanpa ini, NIP/email yang
+             * tidak terdaftar dijawab lebih cepat daripada akun yang ada,
+             * sehingga penyerang bisa menebak akun mana yang valid.
+             */
+            Hash::check($password, self::DUMMY_HASH);
+
+            $this->catatGagal($request, $identitas);
+
+            throw ValidationException::withMessages([
+                'identitas' => 'Email/NIP atau password salah.',
             ]);
+        }
+
+        if (! Auth::guard('web')->attempt(['id' => $user->id, 'password' => $password], $request->boolean('remember'))) {
+            $this->catatGagal($request, $identitas);
 
             throw ValidationException::withMessages([
                 'identitas' => 'Email/NIP atau password salah.',
@@ -46,7 +62,7 @@ class AuthController extends Controller
 
         if (config('hashing.rehash_on_login', true) && Hash::needsRehash($user->password)) {
             $user->forceFill([
-                'password' => Hash::make($request->validated('password')),
+                'password' => Hash::make($password),
             ])->save();
 
             Log::info('Password di-rehash ke Argon2id.', ['user_id' => $user->id]);
@@ -71,19 +87,27 @@ class AuthController extends Controller
     }
 
     /**
-     * @return array{email: string, password: string}|array{id: int, password: string}|null
+     * Cari akun dari email atau NIP tanpa membocorkan hasilnya ke pemanggil
+     * (pemanggil selalu menjalankan verifikasi hash, baik akun ada atau tidak).
      */
-    private function credentialsFor(string $identifier, string $password): ?array
+    private function cariPengguna(string $identitas): ?User
     {
-        if (filter_var($identifier, FILTER_VALIDATE_EMAIL)) {
-            return ['email' => $identifier, 'password' => $password];
+        if (filter_var($identitas, FILTER_VALIDATE_EMAIL)) {
+            return User::query()->where('email', $identitas)->first();
         }
 
-        $userId = Pegawai::query()->where('nip', $identifier)->value('user_id');
+        $userId = Pegawai::query()->where('nip', $identitas)->value('user_id');
 
-        return $userId === null
-            ? null
-            : ['id' => $userId, 'password' => $password];
+        return $userId === null ? null : User::query()->find($userId);
+    }
+
+    private function catatGagal(LoginRequest $request, string $identitas): void
+    {
+        Log::warning('Percobaan login gagal.', [
+            'identitas' => $identitas,
+            'ip' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
     }
 
     private function redirectPathForRole(string $role): string

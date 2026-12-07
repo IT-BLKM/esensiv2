@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Keamanan\CabutSesiPenggunaAction;
 use App\Http\Requests\ChangePasswordRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +17,7 @@ class PasswordController extends Controller
         return view('auth.password.edit');
     }
 
-    public function update(ChangePasswordRequest $request): RedirectResponse
+    public function update(ChangePasswordRequest $request, CabutSesiPenggunaAction $cabutSesi): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user('web');
@@ -28,6 +29,7 @@ class PasswordController extends Controller
         }
 
         $user->update(['password' => $request->validated('password')]);
+        ($cabutSesi)($user, $request->session()->getId());
 
         return redirect()->route('password.edit')->with('status', 'Password berhasil diubah.');
     }

@@ -12,8 +12,9 @@
         </div>
 
         @if (session('passwordSekali'))
+            @php($passwordSekali = \Illuminate\Support\Facades\Crypt::decryptString(session('passwordSekali')))
             <x-alert variant="warning" title="Simpan password ini sekarang">
-                <code class="rounded bg-white px-2 py-1 font-mono text-sm">{{ session('passwordSekali') }}</code>
+                <code class="rounded bg-white px-2 py-1 font-mono text-sm">{{ $passwordSekali }}</code>
                 <p class="mt-1">Password awal/hasil reset hanya ditampilkan sekali dan tidak dapat dilihat lagi setelah halaman ini dimuat ulang.</p>
             </x-alert>
         @endif

@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 uses(LazilyRefreshDatabase::class);
@@ -44,6 +45,30 @@ it('changes the password when the current password is correct', function () {
 
     expect(Hash::check('rahasia456', $password))->toBeTrue()
         ->and(Hash::check('rahasia123', $password))->toBeFalse();
+});
+
+it('revokes other sessions and rotates the remember token after a password change', function () {
+    config(['session.driver' => 'database']);
+
+    $user = User::factory()->create([
+        'password' => 'rahasia123',
+        'remember_token' => 'token-lama',
+    ]);
+
+    DB::table('sessions')->insert([
+        ['id' => 'sesi-lain', 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'uji', 'payload' => 'x', 'last_activity' => now()->timestamp],
+        ['id' => 'sesi-lain-2', 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'uji', 'payload' => 'x', 'last_activity' => now()->timestamp],
+    ]);
+
+    $this->actingAs($user)->post(route('password.update'), [
+        'current_password' => 'rahasia123',
+        'password' => 'rahasia456',
+        'password_confirmation' => 'rahasia456',
+    ])->assertSessionHasNoErrors();
+
+    expect(DB::table('sessions')->where('id', 'sesi-lain')->exists())->toBeFalse()
+        ->and(DB::table('sessions')->where('id', 'sesi-lain-2')->exists())->toBeFalse()
+        ->and($user->fresh()->remember_token)->not->toBe('token-lama');
 });
 
 it('rejects a wrong current password and keeps the old password', function () {

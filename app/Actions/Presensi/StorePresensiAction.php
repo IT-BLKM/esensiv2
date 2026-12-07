@@ -97,6 +97,14 @@ class StorePresensiAction
                 $dlSetengah,
                 &$pathFoto,
             ): Presensi {
+                /*
+                 * Kunci periode yang sama dengan aksi admin: menutup celah
+                 * admin mengunci setelah pengecekan di luar transaksi.
+                 */
+                if (TukinPeriode::kunci($sekarang->year, $sekarang->month)->terkunci) {
+                    throw PresensiException::periodeTerkunci();
+                }
+
                 $presensi = Presensi::query()
                     ->where('id_pegawai', $pegawai->id)
                     ->where('tgl_presensi', $sekarang->toDateString())

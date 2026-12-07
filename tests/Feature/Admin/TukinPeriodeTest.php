@@ -134,3 +134,35 @@ it('rejects approval of a pengajuan that touches a locked period', function () {
     expect($pengajuan->refresh()->status)->toBe('pending')
         ->and(Presensi::query()->count())->toBe(0);
 });
+
+it('creates an unlocked period row when approving outside a locked period', function () {
+    $admin = adminPeriodeTukin();
+    $user = User::factory()->create(['role' => 'pegawai']);
+    $pegawai = Pegawai::factory()->create(['user_id' => $user->id]);
+    $shift = shiftPeriodeTukin();
+    jadwalkanPeriodeTukin($pegawai, $shift);
+    $cuti = Cuti::factory()->create([
+        'kode' => Cuti::KODE_TAHUNAN,
+        'nama' => 'Cuti Tahunan',
+        'kuota' => 12,
+        'maks_hari' => 12,
+        'maks_bawa' => 6,
+    ]);
+    $pengajuan = Pengajuan::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => $cuti->id,
+        'tanggal_mulai' => '2026-11-25', // Rabu
+        'tanggal_berakhir' => '2026-11-25',
+        'jenis' => 'cuti',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $pengajuan))
+        ->assertSessionHas('success');
+
+    $periode = TukinPeriode::query()->where('tahun', 2026)->where('bulan', 11)->first();
+
+    // Baris mutex dibuat dengan default kolom yang benar: tidak terkunci.
+    expect($periode?->terkunci)->toBeFalse();
+});
