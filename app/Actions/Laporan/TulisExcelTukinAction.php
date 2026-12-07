@@ -139,6 +139,28 @@ class TulisExcelTukinAction
                 $writer->addRow($this->barisData($nilai, $item['persenTotal'] > 0, [0, 1, 2, 10]));
             }
 
+            if ($data['rincianCutiSakit'] !== []) {
+                $writer->addRow(Row::fromValues([]));
+                $writer->addRow(Row::fromValuesWithStyle(['Rincian Cuti Sakit'], $judul));
+                $writer->addRow(Row::fromValuesWithStyle(
+                    ['No.', 'Periode', 'Rawat Inap', 'Hari Kerja', 'Hari Dihitung', '%'],
+                    $header,
+                ));
+
+                foreach ($data['rincianCutiSakit'] as $index => $item) {
+                    $writer->addRow(Row::fromValues([
+                        $index + 1,
+                        Carbon::parse((string) $item['tanggal_mulai'])->format('d-m-Y')
+                            .' – '
+                            .Carbon::parse((string) $item['tanggal_berakhir'])->format('d-m-Y'),
+                        $item['rawat_inap'] ? 'Ya' : 'Tidak',
+                        count($item['hari']),
+                        $item['hari_dihitung'],
+                        $item['persen'],
+                    ]));
+                }
+            }
+
             $ringkasan = $data['ringkasan'];
             $writer->addRow(Row::fromValues([]));
             $writer->addRow(Row::fromValuesWithStyle(['Rekap'], $judul));
@@ -153,6 +175,7 @@ class TulisExcelTukinAction
                 "Hari diganti: {$ringkasan['jumlahPenggantian']}, "
                 ."Total % TL: {$ringkasan['totalPersenTl']}, "
                 ."Total % PSW: {$ringkasan['totalPersenPsw']}, "
+                ."Cuti sakit: {$ringkasan['jumlahHariCutiSakit']} hari / {$ringkasan['persenCutiSakit']}%, "
                 ."Total sebelum koreksi: {$ringkasan['totalPersen']}",
             ]));
             $writer->addRow(Row::fromValues([

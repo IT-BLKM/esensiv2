@@ -91,6 +91,38 @@
         </tbody>
     </table>
 
+    @if (! empty($data['rincianCutiSakit']))
+        <h2 style="font-size: 9px; margin: 8px 0 3px;">Rincian Cuti Sakit</h2>
+        <table class="data" style="margin-top: 0;">
+            <thead>
+                <tr>
+                    <th style="width: 28px;">No.</th>
+                    <th>Periode Cuti Sakit</th>
+                    <th>Rawat Inap</th>
+                    <th>Hari Kerja</th>
+                    <th>Hari Dihitung</th>
+                    <th>%</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($data['rincianCutiSakit'] as $item)
+                    <tr>
+                        <td class="center">{{ $loop->iteration }}</td>
+                        <td class="center">
+                            {{ \Carbon\Carbon::parse((string) $item['tanggal_mulai'])->format('d-m-Y') }}
+                            –
+                            {{ \Carbon\Carbon::parse((string) $item['tanggal_berakhir'])->format('d-m-Y') }}
+                        </td>
+                        <td class="center">{{ $item['rawat_inap'] ? 'Ya' : 'Tidak' }}</td>
+                        <td class="center">{{ count($item['hari']) }}</td>
+                        <td class="center">{{ $item['hari_dihitung'] }}</td>
+                        <td class="center">{{ number_format($item['persen'], 2, ',', '.') }}%</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <table class="rekap">
         <tr>
             <td><strong>TL1:</strong> {{ $data['ringkasan']['jumlahTl1'] }}</td>
@@ -105,7 +137,11 @@
             <td><strong>Hari diganti:</strong> {{ $data['ringkasan']['jumlahPenggantian'] }}</td>
             <td><strong>Total % TL:</strong> {{ number_format($data['ringkasan']['totalPersenTl'], 2, ',', '.') }}%</td>
             <td><strong>Total % PSW:</strong> {{ number_format($data['ringkasan']['totalPersenPsw'], 2, ',', '.') }}%</td>
-            <td><strong>Koreksi:</strong> {{ number_format($data['ringkasan']['koreksiPersen'], 2, ',', '.') }}%</td>
+            <td colspan="2">
+                <strong>Cuti sakit:</strong> {{ $data['ringkasan']['jumlahHariCutiSakit'] }} hari /
+                {{ number_format($data['ringkasan']['persenCutiSakit'], 2, ',', '.') }}%
+            </td>
+            <td colspan="2"><strong>Koreksi:</strong> {{ number_format($data['ringkasan']['koreksiPersen'], 2, ',', '.') }}%</td>
         </tr>
         <tr>
             <td><strong>Total sebelum koreksi:</strong> {{ number_format($data['ringkasan']['totalPersenAwal'], 2, ',', '.') }}%</td>
