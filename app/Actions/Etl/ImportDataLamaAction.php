@@ -120,15 +120,27 @@ class ImportDataLamaAction
      * @param  string  $path  lokasi file dump SQL lama (wajib di luar repo)
      * @param  string|null  $since  batas bawah tanggal presensi (YYYY-MM-DD), default 365 hari terakhir
      * @param  bool  $skipJadwal  true bila jadwal yang belum ada di database tidak boleh ditambahkan
+     * @param  string|null  $until  batas atas tanggal (YYYY-MM-DD); bila diisi, pengajuan ikut disaring
      *
-     * @throws RuntimeException bila dump tidak terbaca, format --since salah, atau migration belum jalan
+     * @throws RuntimeException bila dump tidak terbaca, format tanggal salah, atau migration belum jalan
      */
-    public function run(string $path, ?string $since = null, bool $dryRun = false, bool $skipJadwal = false): ImportReport
+    public function run(string $path, ?string $since = null, bool $dryRun = false, bool $skipJadwal = false, ?string $until = null): ImportReport
     {
         $this->resetStatus($dryRun);
         $this->skipJadwal = $skipJadwal;
         $sejak = $this->tentukanSejak($since);
-        $report = new ImportReport($path, $sejak->toDateString(), $dryRun);
+        $sampai = $this->tentukanSampai($until);
+
+        if ($sampai !== null && $sampai->lessThan($sejak)) {
+            throw new RuntimeException("--until tidak boleh lebih awal dari --since ({$sejak->toDateString()})");
+        }
+
+        $report = new ImportReport($path, $sejak->toDateString(), $dryRun, $sampai?->toDateString());
+
+        // Pengajuan hanya disaring bila jendela diminta eksplisit; tanpa opsi,
+        // seluruh riwayat tetap diimpor seperti perilaku lama.
+        $batasAwalPengajuan = $since === null ? null : $sejak;
+        $batasAkhirPengajuan = $sampai;
 
         $sumber = $this->dumpReader->read($path);
 
@@ -143,12 +155,18 @@ class ImportDataLamaAction
          * (mis. kolom NOT NULL), tidak ada user/pegawai parsial yang tertinggal.
          * Dry-run hanya membaca, jadi aman ikut dibungkus.
          */
-        DB::transaction(function () use ($sumber, $sejak, $report): void {
+        DB::transaction(function () use ($sumber, $sejak, $sampai, $batasAwalPengajuan, $batasAkhirPengajuan, $report): void {
             $this->imporMaster($sumber, $report);
             $pegawai = $this->imporPegawai($sumber, $report);
             $this->imporJadwal($sumber, $pegawai, $report);
-            $infoPengajuan = $this->imporPengajuan($sumber, $pegawai, $report);
-            $this->imporPresensi($sumber, $pegawai, $infoPengajuan, $sejak, $report);
+            $infoPengajuan = $this->imporPengajuan(
+                $sumber,
+                $pegawai,
+                $report,
+                $batasAwalPengajuan,
+                $batasAkhirPengajuan,
+            );
+            $this->imporPresensi($sumber, $pegawai, $infoPengajuan, $sejak, $report, $sampai);
             $this->initSaldoCuti($sumber, $pegawai, $report);
         });
 
@@ -503,14 +521,20 @@ class ImportDataLamaAction
     }
 
     /**
-     * Impor seluruh riwayat pengajuan (tanpa membuang baris pun).
+     * Impor riwayat pengajuan; bila jendela tanggal diberikan, pengajuan di
+     * luar jendela dilewati dengan aturan tumpang tindih rentang.
      *
      * @param  array<string, list<array<string, string|int|null>>>  $sumber
      * @param  list<array{nip: string, nama: string}>  $pegawai
      * @return array<string, array{jenis: string, status: string}> kode_cuti lama → jenis & status
      */
-    private function imporPengajuan(array $sumber, array $pegawai, ImportReport $report): array
-    {
+    private function imporPengajuan(
+        array $sumber,
+        array $pegawai,
+        ImportReport $report,
+        ?CarbonImmutable $batasAwal = null,
+        ?CarbonImmutable $batasAkhir = null,
+    ): array {
         $dipakai = array_flip(array_column($pegawai, 'nip'));
         $antrean = $this->adaPengajuan;
         $info = [];
@@ -537,6 +561,23 @@ class ImportDataLamaAction
 
             if (! $this->tanggalValid($dari) || ! $this->tanggalValid($sampai) || $sampai < $dari) {
                 $this->buang($report, 'tanggal tidak valid', "pengajuan kode={$kodeLama}");
+
+                continue;
+            }
+
+            /*
+             * Jendela pengajuan memakai aturan tumpang tindih: pengajuan yang
+             * melewati batas tetap diimpor supaya presensi di dalam jendela
+             * masih punya id_pengajuan.
+             */
+            if ($batasAwal !== null && $sampai < $batasAwal->toDateString()) {
+                $this->buang($report, 'di luar jendela pengajuan', "pengajuan kode={$kodeLama}");
+
+                continue;
+            }
+
+            if ($batasAkhir !== null && $dari > $batasAkhir->toDateString()) {
+                $this->buang($report, 'di luar jendela pengajuan', "pengajuan kode={$kodeLama}");
 
                 continue;
             }
@@ -615,10 +656,17 @@ class ImportDataLamaAction
      * @param  list<array{nip: string, nama: string}>  $pegawai
      * @param  array<string, array{jenis: string, status: string}>  $infoPengajuan
      */
-    private function imporPresensi(array $sumber, array $pegawai, array $infoPengajuan, CarbonImmutable $sejak, ImportReport $report): void
-    {
+    private function imporPresensi(
+        array $sumber,
+        array $pegawai,
+        array $infoPengajuan,
+        CarbonImmutable $sejak,
+        ImportReport $report,
+        ?CarbonImmutable $sampai = null,
+    ): void {
         $dipakai = array_flip(array_column($pegawai, 'nip'));
         $sejakTeks = $sejak->toDateString();
+        $sampaiTeks = $sampai?->toDateString();
         $kandidat = [];
 
         foreach ($sumber['presensi'] ?? [] as $baris) {
@@ -630,7 +678,7 @@ class ImportDataLamaAction
                 continue;
             }
 
-            if ($tgl < $sejakTeks) {
+            if ($tgl < $sejakTeks || ($sampaiTeks !== null && $tgl > $sampaiTeks)) {
                 $this->buang($report, 'di luar jendela', "presensi nip={$this->teks($baris['nip'] ?? null)} tgl={$tgl}");
 
                 continue;
@@ -1051,6 +1099,19 @@ class ImportDataLamaAction
         }
 
         return CarbonImmutable::createFromFormat('Y-m-d', $since)->startOfDay();
+    }
+
+    private function tentukanSampai(?string $until): ?CarbonImmutable
+    {
+        if ($until === null) {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) !== 1 || ! $this->tanggalValid($until)) {
+            throw new RuntimeException("--until harus format YYYY-MM-DD yang valid, diterima: {$until}");
+        }
+
+        return CarbonImmutable::createFromFormat('Y-m-d', $until)->startOfDay();
     }
 
     /**

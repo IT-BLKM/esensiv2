@@ -10,7 +10,7 @@
 
 | # | Keputusan |
 |---|---|
-| 1 | **ETL terpilih** — master + riwayat pengajuan (penuh) + presensi sesuai jendela `--since`. **Akun pegawai baru hasil ETL memakai password awal `123456`** (config `PEGAWAI_DEFAULT_PASSWORD`, keputusan QA 25 Nov 2026); hash lama maupun hash admin tidak diimpor |
+| 1 | **ETL terpilih** — master + riwayat pengajuan (penuh, atau sesuai jendela bila `--since`/`--until` diberikan) + presensi sesuai jendela `--since`/`--until`. **Akun pegawai baru hasil ETL memakai password awal `123456`** (config `PEGAWAI_DEFAULT_PASSWORD`, keputusan QA 25 Nov 2026); hash lama maupun hash admin tidak diimpor |
 | 2 | `cuti`: angka awal keputusan #7 = **12 / 90 / 30 / 90** (C01/C02/C03/C04); `maks_bawa` = **6** untuk tahunan, **0** lainnya. Master aplikasi kini C01–C06 dan **tidak ditimpa ETL** — lihat §2.1 |
 | 3 | Urutan pakai tabungan = **paling lama dulu (FIFO)**; dasar hitung sisa = kuota tahun berjalan; rollover tetap `min(sisa, 6)` |
 
@@ -138,7 +138,7 @@ Ditemukan dari analisis langsung — semua aturan ini **wajib** ada di command:
 
 **Jangan jalankan `pegawai:set-password-default` di production** setelah impor ini — lihat peringatan di §2.1.
 
-Jendela presensi: default **365 hari ke belakang dari tanggal run**, atau `--since=YYYY-MM-DD` untuk override (impor data Jan–Nov 2026 memakai `--since=2026-01-01`). Jumlah baris final dicetak oleh `--dry-run`.
+Jendela presensi: default **365 hari ke belakang dari tanggal run**, atau `--since=YYYY-MM-DD` untuk override (impor data Jan–Nov 2026 memakai `--since=2026-01-01`). Batas atas bisa dipersempit dengan `--until=YYYY-MM-DD`. Bila `--since` dan/atau `--until` diberikan, pengajuan ikut disaring dengan aturan tumpang tindih rentang (pengajuan yang melewati batas tetap diimpor agar presensi di dalam jendela masih tertaut); tanpa opsi, seluruh riwayat pengajuan diimpor. Jumlah baris final dicetak oleh `--dry-run`.
 
 ---
 
@@ -176,9 +176,10 @@ Hitungan awal dari dump (diverifikasi, basis shift, Y=2026): pemakaian C01 agreg
 
 ## 7. Bentuk command (untuk issue ETL)
 
-Satu artisan command: **`presensi:import-lama {--path=} {--since=} {--dry-run} {--skip-jadwal} {--force}`**:
+Satu artisan command: **`presensi:import-lama {--path=} {--since=} {--until=} {--dry-run} {--skip-jadwal} {--force}`**:
 
-- `--dry-run` → **tidak menulis apa pun**; mencetak: path dump, jumlah baris per tabel, daftar drop per alasan (§3), target saldo (§5), dan laporan siap-banding (§4).
+- `--dry-run` → **tidak menulis apa pun**; mencetak: path dump, jendela tanggal, jumlah baris per tabel, daftar drop per alasan (§3), target saldo (§5), dan laporan siap-banding (§4).
+- `--until` → **batas atas tanggal** (YYYY-MM-DD) untuk presensi; bila diisi, pengajuan juga dibatasi.
 - `--skip-jadwal` → **tidak menulis jadwal baru** ke `konfigurasi_jam_kerja` (jadwal database baru sudah final). Jadwal dari dump tetap dipakai di memori untuk validasi shift presensi dan saldo cuti, jadi hasil presensi/saldo tidak berubah dibanding run tanpa opsi ini.
 - Tanpa `--dry-run` → minta konfirmasi `yes` (atau `--force`), lalu eksekusi dalam **satu transaksi per tabel** + `DB::transaction` besar per langkah 6–7.
 - **Idempoten:** semua insert `upsert`/`firstOrCreate` berdasarkan business key (`kode`, `nip`, `(nip,hari)`, `kode_cuti` lama via peta, `(tgl,nip)`, `(pegawai,cuti,tahun)`). Run ulang = hasil sama.

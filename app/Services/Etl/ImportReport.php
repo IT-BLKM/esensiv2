@@ -26,11 +26,13 @@ class ImportReport
      * @param  string  $path  lokasi dump yang dibaca
      * @param  string  $sejak  batas bawah tanggal presensi (YYYY-MM-DD)
      * @param  bool  $dryRun  true bila tidak ada yang ditulis
+     * @param  string|null  $sampai  batas atas tanggal (YYYY-MM-DD); null = tanpa batas
      */
     public function __construct(
         private readonly string $path,
         private readonly string $sejak,
         private readonly bool $dryRun,
+        private readonly ?string $sampai = null,
     ) {}
 
     public function dryRun(): bool
@@ -107,6 +109,7 @@ class ImportReport
             'Mode           : '.($this->dryRun ? 'DRY-RUN (tidak ada data yang ditulis)' : 'EKSEKUSI'),
             'Dump           : '.$this->path,
             'Jendela sejak  : '.$this->sejak.' (presensi sebelum tanggal ini tidak diimpor)',
+            'Jendela sampai : '.($this->sampai ?? 'tanpa batas'),
             '',
             sprintf('%-26s %10s %10s', 'Tabel', 'Baris baru', 'Sudah ada'),
             str_repeat('-', 48),
