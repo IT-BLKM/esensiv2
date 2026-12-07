@@ -14,6 +14,7 @@ nilai rahasia di dokumen ini; isi langsung di environment produksi.
 - [ ] `APP_KEY` sudah digenerate di server produksi; jangan menyalin `.env` lokal
 - [ ] `HASH_DRIVER=argon2id_bcrypt` dan `HASH_REHASH_ON_LOGIN=true`
 - [ ] `PEGAWAI_DEFAULT_PASSWORD` hanya dipakai saat akun dibuat/direset; mengganti nilainya **tidak** mengubah hash akun yang sudah ada
+- [ ] Variabel lain diperiksa terhadap [`konfigurasi-environment.md`](konfigurasi-environment.md)
 
 Setelah mengubah `.env`:
 

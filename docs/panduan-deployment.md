@@ -38,7 +38,8 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Isi `.env` produksi dengan nilai sebenarnya. Poin yang wajib diperiksa:
+Isi `.env` produksi dengan nilai sebenarnya. Referensi lengkap tiap variabel ada di
+[`konfigurasi-environment.md`](konfigurasi-environment.md). Poin yang wajib diperiksa:
 
 | Variabel | Catatan |
 |---|---|

@@ -1,29 +1,46 @@
 <p align="center">
-  <img src="https://github.com/IT-BLKM/esensiv2/blob/main/public/images/logo-esensi.jpg" alt="Logo Esensi">
+  <img src="public/images/logo-esensi.jpg" alt="Logo Esensi" width="150">
 </p>
 
-<h1 align="center">esensiv2 — Sistem Presensi (GPS + Foto + Wajah)</h1>
+<h1 align="center">esensiv2</h1>
+
+<p align="center">
+  Sistem presensi pegawai berbasis <strong>GPS + foto + deteksi wajah</strong>, pengajuan cuti/sakit/izin,<br>
+  monitoring kehadiran, laporan, dan TUKIN.
+</p>
 
 <p align="center">
   <a href="https://github.com/IT-BLKM/esensiv2/actions/workflows/ci.yml"><img src="https://github.com/IT-BLKM/esensiv2/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Laravel-13.x-FF2D20?logo=laravel&logoColor=white">
-  <img src="https://img.shields.io/badge/PHP-8.5-777BB4?logo=php&logoColor=white">
-  <img src="https://img.shields.io/badge/MariaDB-11-003545?logo=mariadb&logoColor=white">
-  <img src="https://img.shields.io/badge/tests-Pest-D7168F?logo=pestphp&logoColor=white">
+  <img src="https://img.shields.io/badge/Laravel-13.x-FF2D20?logo=laravel&logoColor=white" alt="Laravel 13">
+  <img src="https://img.shields.io/badge/PHP-8.5-777BB4?logo=php&logoColor=white" alt="PHP 8.5">
+  <img src="https://img.shields.io/badge/MariaDB-11-003545?logo=mariadb&logoColor=white" alt="MariaDB 11">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4">
+  <img src="https://img.shields.io/badge/tests-Pest-D7168F?logo=pestphp&logoColor=white" alt="Pest">
+</p>
+
+<p align="center">
+  <a href="#tentang">Tentang</a> ·
+  <a href="#fitur">Fitur</a> ·
+  <a href="#persyaratan">Persyaratan</a> ·
+  <a href="#setup-lokal">Setup lokal</a> ·
+  <a href="#perintah-penting">Perintah penting</a> ·
+  <a href="#arsitektur">Arsitektur</a> ·
+  <a href="#dokumentasi">Dokumentasi</a> ·
+  <a href="#kolaborasi">Kolaborasi</a>
 </p>
 
 ---
 
 ## Tentang
 
-Rewrite total dari sistem **presensigps** (Laravel 8) menjadi aplikasi modern: **Laravel 13 + PHP 8.5**,
-arsitektur *thin controller, fat action*, database MariaDB lewat migration, dan **CI otomatis (Pint + PHPStan + Pest)**
-di setiap Pull Request.
+Rewrite total dari sistem **presensigps** (Laravel 8) menjadi aplikasi modern:
+**Laravel 13 + PHP 8.5**, arsitektur *thin controller, fat action*, database MariaDB
+lewat migration, dan **CI otomatis (Pint + PHPStan + Pest)** di setiap Pull Request.
 
-Sistem ini mengelola absensi karyawan berbasis **GPS + foto + deteksi wajah**, pengajuan cuti/sakit/dl
-dengan aturan PNS, serta monitoring dan laporan kehadiran.
+Sistem ini mengelola absensi karyawan berbasis **GPS + foto + deteksi wajah**,
+pengajuan cuti/sakit/dl dengan aturan PNS, serta monitoring dan laporan kehadiran.
 
-> Dokumen rancangan (sumber kebenaran untuk migration & pengembangan):
+> Dokumen rancangan database (sumber kebenaran untuk migration & pengembangan):
 > **[`docs/database-design.md`](docs/database-design.md)**
 
 ---
@@ -55,6 +72,7 @@ Cek kesiapan mesin:
 ```bash
 php -v
 composer check-platform-reqs
+node -v && npm -v
 ```
 
 ---
@@ -72,14 +90,21 @@ npm install
 cp .env.example .env
 php artisan key:generate
 
-# 3. Database — buat dulu db 'presensi' di MariaDB, lalu isi di .env:
-#    DB_CONNECTION=mysql, DB_HOST, DB_PORT=3306, DB_DATABASE, DB_USERNAME, DB_PASSWORD
+# 3. Database
+#    .env.example bawaan memakai sqlite agar bisa langsung jalan.
+#    Untuk MariaDB/MySQL (sama seperti produksi & CI), buat database dulu lalu isi .env:
+#    DB_CONNECTION=mysql   (atau mariadb)
+#    DB_HOST=127.0.0.1  DB_PORT=3306  DB_DATABASE=esensiv2
+#    DB_USERNAME=...    DB_PASSWORD=...
 php artisan migrate --seed
 
 # 4. Build asset & jalankan
 npm run build
 php artisan serve          # http://127.0.0.1:8000
 ```
+
+> Butuh hot reload saat mengembangkan tampilan? Jalankan `npm run dev` di terminal
+> terpisah (atau `composer run dev` bila tersedia).
 
 ### Akun demo (hanya non-produksi)
 
@@ -123,7 +148,8 @@ isi nilai produksi yang sebenarnya lewat menu Konfigurasi atau `.env`.
 | `php artisan ketua:aktifkan <email>` | Jadikan akun pegawai sebagai ketua penyetuju pengajuan |
 | `php artisan pegawai:set-password-default` | Reset password awal seluruh akun pegawai — **jangan dijalankan di production** setelah pegawai mengganti password |
 | `php artisan cuti:rollover-tahunan` | Rollover tabungan cuti tahunan (idempotent) |
-| `php artisan presensi:import-lama` | Impor data lama presensigps; pakai `--dry-run` dulu dan `--skip-jadwal` bila jadwal database sudah final (lihat runbook ETL) |
+| `php artisan presensi:import-lama` | Impor data lama presensigps, mis. `--since=2026-01-01`; pakai `--dry-run` dulu dan `--skip-jadwal` bila jadwal database sudah final (lihat [runbook ETL](docs/etl-runbook.md)) |
+| `php artisan schedule:list` | Lihat task terjadwal (produksi menjalankan `schedule:run` tiap menit lewat cron) |
 | `php artisan serve` | Server development |
 | `npm run dev` | Vite watch (hot reload asset) |
 | `npm run build` | Build asset untuk produksi |
@@ -176,6 +202,38 @@ Aturan yang tidak boleh dilanggar (lihat [`docs/panduan-kolaborasi.md`](docs/pan
 
 ---
 
+## Dokumentasi
+
+Indeks lengkap: **[`docs/README.md`](docs/README.md)**.
+
+| Dokumen | Isi |
+|---|---|
+| [`docs/arsitektur.md`](docs/arsitektur.md) | Lapisan aplikasi, peta domain, alur presensi/pengajuan/cuti/TUKIN, cara menambah fitur |
+| [`docs/testing.md`](docs/testing.md) | Strategi test: lokal vs CI, pola per jenis, jebakan umum |
+| [`docs/database-design.md`](docs/database-design.md) | Rancangan database final + aturan bisnis cuti, hari libur, dan TUKIN |
+| [`docs/panduan-kolaborasi.md`](docs/panduan-kolaborasi.md) | Alur git/GitHub untuk tim: branch, commit, PR, merge, konflik |
+| [`docs/konvensi-ui.md`](docs/konvensi-ui.md) | Design system, kontras, dua layout, konvensi komponen |
+| [`docs/panduan-deployment.md`](docs/panduan-deployment.md) | Deploy self-hosted: server, update, cron scheduler, verifikasi pasca-deploy |
+| [`docs/konfigurasi-environment.md`](docs/konfigurasi-environment.md) | Referensi semua variabel `.env` + checklist konfigurasi produksi |
+| [`docs/checklist-rilis.md`](docs/checklist-rilis.md) | Checklist keamanan dan verifikasi sebelum produksi |
+| [`docs/migrasi-data-awal.md`](docs/migrasi-data-awal.md) | Alur go-live tanpa dump lama: master, hari libur, saldo cuti, TUKIN |
+| [`docs/etl-runbook.md`](docs/etl-runbook.md) | Langkah impor data lama presensigps (issue #56) |
+| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records: keputusan desain + alasannya |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Pola kode yang dipakai ulang (Action, Service, FormRequest, Policy, CRUD, test) |
+| [Issues](https://github.com/IT-BLKM/esensiv2/issues) | Daftar tugas pengembangan dalam 9 fase (Fase 0–8) |
+
+**Urutan baca untuk kontributor baru:**
+
+1. README ini → pahami tujuan & cara menjalankan aplikasi.
+2. [`docs/panduan-kolaborasi.md`](docs/panduan-kolaborasi.md) → alur branch, commit, PR.
+3. [`docs/arsitektur.md`](docs/arsitektur.md) → peta domain & di mana perubahan ditaruh.
+4. [`docs/testing.md`](docs/testing.md) + [`CONTRIBUTING.md`](CONTRIBUTING.md) → gaya kode & cara menguji.
+5. [`docs/konvensi-ui.md`](docs/konvensi-ui.md) → konvensi tampilan.
+6. [`docs/database-design.md`](docs/database-design.md) + [`docs/adr/`](docs/adr/README.md) → model data dan alasan keputusan.
+7. [`docs/panduan-deployment.md`](docs/panduan-deployment.md) + [`docs/checklist-rilis.md`](docs/checklist-rilis.md) → saat menyiapkan rilis.
+
+---
+
 ## Kolaborasi
 
 **Baca [Panduan Kolaborasi GitHub](docs/panduan-kolaborasi.md) sebelum kontribusi pertama.**
@@ -192,21 +250,6 @@ git push && gh pr create --fill --base main       # buka PR
 - **Penulis kode menulis test** untuk fiturnya di PR yang sama.
 - **QA** menulis kriteria diterima pada issue, me-review isi test, dan melakukan UAT manual sebelum rilis.
 - Semua pekerjaan dikelola lewat **Issues + Projects board** (Fase 0–8).
-
----
-
-## Dokumentasi
-
-| Dokumen | Isi |
-|---|---|
-| [`docs/database-design.md`](docs/database-design.md) | Rancangan database final + aturan bisnis cuti, hari libur, dan TUKIN |
-| [`docs/panduan-kolaborasi.md`](docs/panduan-kolaborasi.md) | Alur git/GitHub untuk tim: branch, commit, PR, merge, konflik |
-| [`docs/konvensi-ui.md`](docs/konvensi-ui.md) | Design system, kontras, dua layout, konvensi komponen |
-| [`docs/checklist-rilis.md`](docs/checklist-rilis.md) | Checklist keamanan dan verifikasi sebelum produksi |
-| [`docs/migrasi-data-awal.md`](docs/migrasi-data-awal.md) | Alur go-live tanpa dump lama: master, hari libur, saldo cuti, TUKIN |
-| [`docs/etl-runbook.md`](docs/etl-runbook.md) | Langkah impor data lama presensigps (issue #56) |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Pola kode yang dipakai ulang (contoh CRUD, Action, FormRequest, test minimal) |
-| [Issues](https://github.com/IT-BLKM/esensiv2/issues) | Daftar tugas pengembangan dalam 9 fase (Fase 0–8) |
 
 ---
 
@@ -227,5 +270,12 @@ git push && gh pr create --fill --base main       # buka PR
 | `SQLSTATE[HY000] Connection refused` | MariaDB belum jalan / `DB_*` di `.env` belum diisi |
 | `MissingAppKeyException` | `cp .env.example .env && php artisan key:generate` |
 | Test gagal soal foreign key / tabel tak dikenal | `php artisan migrate:fresh --seed` atau jalankan ulang `vendor/bin/pest` |
+| `Unable to locate file in Vite manifest` | `npm run build` (atau jalankan `npm run dev`) |
 | Pint gagal padahal lokal aman | `composer update laravel/pint` lalu `vendor/bin/pint` |
 | `vite` error saat build | `npm install` ulang |
+
+---
+
+<p align="center">
+  <sub>IT BLKM · esensiv2</sub>
+</p>
