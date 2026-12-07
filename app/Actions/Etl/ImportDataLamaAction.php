@@ -31,15 +31,20 @@ class ImportDataLamaAction
     private const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
     /**
-     * Aturan 4 jenis cuti — keputusan issue #7 (bukan jml_hari legacy).
+     * Aturan cuti bawaan bila master belum ada di database.
      *
-     * @var list<array{kode: string, nama: string, maks_hari: int, kuota: int, maks_bawa: int}>
+     * Nilai mengikuti database/seeders/MasterDataSeeder.php; ETL tidak menimpa
+     * master yang sudah ada.
+     *
+     * @var list<array{kode: string, nama: string, maks_hari: int|null, kuota: int|null, maks_bawa: int}>
      */
     private const CUTI = [
         ['kode' => 'C01', 'nama' => 'Cuti Tahunan', 'maks_hari' => 12, 'kuota' => 12, 'maks_bawa' => 6],
         ['kode' => 'C02', 'nama' => 'Cuti Bersalin', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0],
-        ['kode' => 'C03', 'nama' => 'Cuti Alasan Penting', 'maks_hari' => 30, 'kuota' => 30, 'maks_bawa' => 0],
+        ['kode' => 'C03', 'nama' => 'Cuti Alasan Penting', 'maks_hari' => 5, 'kuota' => null, 'maks_bawa' => 0],
         ['kode' => 'C04', 'nama' => 'Cuti Besar', 'maks_hari' => 90, 'kuota' => 90, 'maks_bawa' => 0],
+        ['kode' => 'C05', 'nama' => 'Cuti Sakit', 'maks_hari' => null, 'kuota' => null, 'maks_bawa' => 0],
+        ['kode' => 'C06', 'nama' => 'Izin', 'maks_hari' => 2, 'kuota' => 2, 'maks_bawa' => 0],
     ];
 
     /** Radius keputusan QA (issue #56): 2,5 km — bukan 25.000 m dari data lama. */
@@ -97,6 +102,9 @@ class ImportDataLamaAction
     /** @var array<string, array<string, true>> nip → daftar hari yang punya shift */
     private array $jadwalBersih = [];
 
+    /** @var array<string, bool> tanggal hari libur (Y-m-d) */
+    private array $hariLibur = [];
+
     private int $diselaraskan = 0;
 
     private int $jamTidakDikenal = 0;
@@ -122,16 +130,28 @@ class ImportDataLamaAction
         $report = new ImportReport($path, $sejak->toDateString(), $dryRun);
 
         $sumber = $this->dumpReader->read($path);
+
+        if ($sumber === []) {
+            throw new RuntimeException("Dump tidak berisi statement INSERT yang dikenali: {$path}");
+        }
+
         $this->muatPeta();
 
-        $this->imporMaster($sumber, $report);
-        $pegawai = $this->imporPegawai($sumber, $report);
-        $this->imporJadwal($sumber, $pegawai, $report);
-        $infoPengajuan = $this->imporPengajuan($sumber, $pegawai, $report);
-        $this->imporPresensi($sumber, $pegawai, $infoPengajuan, $sejak, $report);
-        $this->initSaldoCuti($sumber, $pegawai, $report);
-        $this->catatLokasiKantor($sumber, $report);
+        /*
+         * Seluruh penulisan dalam satu transaksi: bila satu baris gagal
+         * (mis. kolom NOT NULL), tidak ada user/pegawai parsial yang tertinggal.
+         * Dry-run hanya membaca, jadi aman ikut dibungkus.
+         */
+        DB::transaction(function () use ($sumber, $sejak, $report): void {
+            $this->imporMaster($sumber, $report);
+            $pegawai = $this->imporPegawai($sumber, $report);
+            $this->imporJadwal($sumber, $pegawai, $report);
+            $infoPengajuan = $this->imporPengajuan($sumber, $pegawai, $report);
+            $this->imporPresensi($sumber, $pegawai, $infoPengajuan, $sejak, $report);
+            $this->initSaldoCuti($sumber, $pegawai, $report);
+        });
 
+        $this->catatLokasiKantor($sumber, $report);
         $this->tulisCatatan($report);
 
         return $report;
@@ -149,7 +169,6 @@ class ImportDataLamaAction
     private function deptPegawaiBaru(array $sumber): array
     {
         $perlu = [];
-        $terlihat = [];
 
         foreach ($sumber['pegawai'] ?? [] as $baris) {
             $nip = $this->teks($baris['nip'] ?? null);
@@ -157,11 +176,6 @@ class ImportDataLamaAction
             if (preg_match('/^\d{16,18}$/', $nip) !== 1 || in_array($nip, self::NIP_DILEWATI, true)) {
                 continue;
             }
-
-            if (isset($terlihat[$nip])) {
-                continue;
-            }
-            $terlihat[$nip] = true;
 
             if (isset($this->pegawaiId[$nip])) {
                 continue;
@@ -193,6 +207,14 @@ class ImportDataLamaAction
                 continue;
             }
 
+            if (mb_strlen($kode) > 4) {
+                $this->buang($report, 'kode departemen terlalu panjang', "kode={$kode}");
+
+                continue;
+            }
+
+            $nama = mb_substr($nama, 0, 255);
+
             if (isset($this->deptId[$kode])) {
                 $report->catatTabel('departemen', false);
 
@@ -216,10 +238,17 @@ class ImportDataLamaAction
         }
 
         foreach ($sumber['jam_kerja'] ?? [] as $baris) {
-            $kode = $this->teks($baris['kode_jam_kerja'] ?? null);
+            $kode = strtoupper($this->teks($baris['kode_jam_kerja'] ?? null));
+            $nama = $this->teks($baris['nama_jam_kerja'] ?? null);
+            $awalMasuk = $this->kolom($baris['awal_jam_masuk'] ?? null);
+            $jamMasuk = $this->kolom($baris['jam_masuk'] ?? null);
+            $akhirMasuk = $this->kolom($baris['akhir_jam_masuk'] ?? null);
+            $jamPulang = $this->kolom($baris['jam_pulang'] ?? null);
 
-            if ($kode === '') {
-                $this->buang($report, 'data master tidak lengkap', 'jam_kerja');
+            if ($kode === '' || mb_strlen($kode) > 4
+                || $nama === '' || $awalMasuk === null || $jamMasuk === null
+                || $akhirMasuk === null || $jamPulang === null) {
+                $this->buang($report, 'data master tidak lengkap', "jam_kerja kode={$kode}");
 
                 continue;
             }
@@ -232,11 +261,11 @@ class ImportDataLamaAction
 
             $id = $this->dryRun ? 0 : DB::table('jam_kerja')->insertGetId([
                 'kode' => $kode,
-                'nama' => $this->teks($baris['nama_jam_kerja'] ?? null),
-                'awal_masuk' => $this->kolom($baris['awal_jam_masuk'] ?? null),
-                'jam_masuk' => $this->kolom($baris['jam_masuk'] ?? null),
-                'akhir_masuk' => $this->kolom($baris['akhir_jam_masuk'] ?? null),
-                'jam_pulang' => $this->kolom($baris['jam_pulang'] ?? null),
+                'nama' => mb_substr($nama, 0, 25),
+                'awal_masuk' => $awalMasuk,
+                'jam_masuk' => $jamMasuk,
+                'akhir_masuk' => $akhirMasuk,
+                'jam_pulang' => $jamPulang,
                 'created_at' => $this->waktu,
                 'updated_at' => $this->waktu,
             ]);
@@ -296,9 +325,8 @@ class ImportDataLamaAction
 
                 continue;
             }
-            $terlihat[$nip] = true;
 
-            $nama = $this->teks($baris['nama_lengkap'] ?? null);
+            $nama = mb_substr($this->teks($baris['nama_lengkap'] ?? null), 0, 255);
 
             /*
              * Pegawai sudah ada: tidak ditimpa, tidak divalidasi ulang departemennya
@@ -307,6 +335,7 @@ class ImportDataLamaAction
              * baru supaya tidak ada akun yatim (keputusan QA 6 Des 2026).
              */
             if (isset($this->pegawaiId[$nip])) {
+                $terlihat[$nip] = true;
                 $report->catatTabel('pegawai', false);
                 $hasil[] = ['nip' => $nip, 'nama' => $nama];
 
@@ -319,6 +348,23 @@ class ImportDataLamaAction
 
                 continue;
             }
+
+            $jabatan = mb_substr($this->teks($baris['jabatan'] ?? null), 0, 255);
+            $noHp = mb_substr($this->teks($baris['no_hp'] ?? null), 0, 15);
+            $foto = $this->kolom($baris['foto'] ?? null);
+            $foto = $foto === null ? null : mb_substr($foto, 0, 255);
+
+            // Kolom wajib di skema baru: lebih baik dilewati dengan alasan jelas
+            // daripada menghentikan seluruh impor di tengah transaksi.
+            if ($nama === '' || $jabatan === '' || $noHp === '') {
+                $this->buang($report, 'data pegawai tidak lengkap', "nip={$nip}");
+
+                continue;
+            }
+
+            // Baru ditandai terlihat setelah baris benar-benar diterima, supaya
+            // kemunculan pertama yang rusak tidak "meracuni" duplikat berikutnya.
+            $terlihat[$nip] = true;
 
             $email = $nip.'@presensi.test';
 
@@ -355,9 +401,9 @@ class ImportDataLamaAction
                     'id_dept' => $this->deptId[$kodeDept],
                     'nip' => $nip,
                     'nama' => $nama,
-                    'jabatan' => $this->kolom($baris['jabatan'] ?? null),
-                    'foto' => $this->kolom($baris['foto'] ?? null),
-                    'no_hp' => $this->kolom($baris['no_hp'] ?? null),
+                    'jabatan' => $jabatan,
+                    'foto' => $foto,
+                    'no_hp' => $noHp,
                     'created_at' => $this->waktu,
                     'updated_at' => $this->waktu,
                 ]);
@@ -387,6 +433,12 @@ class ImportDataLamaAction
 
             if (preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 $this->buang($report, 'NIP tidak valid', "jadwal nip={$nip}");
+
+                continue;
+            }
+
+            if (in_array($nip, self::NIP_DILEWATI, true)) {
+                $this->buang($report, 'NIP dilewati', "jadwal nip={$nip}");
 
                 continue;
             }
@@ -470,6 +522,12 @@ class ImportDataLamaAction
             $jenis = self::JENIS_LAMA[$this->teks($baris['status'] ?? null)] ?? null;
             $status = self::STATUS_PENGAJUAN_LAMA[$this->teks($baris['status_approved'] ?? null)] ?? null;
 
+            if (in_array($nip, self::NIP_DILEWATI, true)) {
+                $this->buang($report, 'NIP dilewati', "pengajuan kode={$kodeLama} nip={$nip}");
+
+                continue;
+            }
+
             if (preg_match('/^\d{16,18}$/', $nip) !== 1 || ! isset($dipakai[$nip])) {
                 $this->buang($report, 'NIP bukan pegawai', "pengajuan kode={$kodeLama} nip={$nip}");
 
@@ -511,6 +569,7 @@ class ImportDataLamaAction
             }
 
             $lampiran = $this->kolom($baris['doc_sid'] ?? null);
+            $lampiran = $lampiran === null ? null : mb_substr($lampiran, 0, 255);
             $kunci = $this->kunciAlami($nip, $dari, $sampai, $jenis, $keterangan);
 
             if (isset($antrean[$kunci]) && $antrean[$kunci] !== []) {
@@ -579,6 +638,12 @@ class ImportDataLamaAction
             $nip = $this->teks($baris['nip'] ?? null);
             if (preg_match('/^\d{16,18}$/', $nip) !== 1) {
                 $this->buang($report, 'NIP tidak valid', "presensi tgl={$tgl} nip={$nip}");
+
+                continue;
+            }
+
+            if (in_array($nip, self::NIP_DILEWATI, true)) {
+                $this->buang($report, 'NIP dilewati', "presensi nip={$nip} tgl={$tgl}");
 
                 continue;
             }
@@ -684,7 +749,11 @@ class ImportDataLamaAction
             if (! $this->dryRun) {
                 DB::table('presensi')->insert([
                     'id_pegawai' => $this->pegawaiId[$baris['nip']],
-                    'id_jam_kerja' => $this->jamKerjaId[$baris['kode_jam']] ?? null,
+                    // Shift hanya bermakna untuk baris hadir; non-hadir (cuti/sakit/dl)
+                    // tidak boleh membawa id_jam_kerja (lihat docs/database-design.md).
+                    'id_jam_kerja' => $baris['status'] === 'hadir'
+                        ? ($this->jamKerjaId[$baris['kode_jam']] ?? null)
+                        : null,
                     'id_pengajuan' => $baris['id_pengajuan'],
                     'tgl_presensi' => $baris['tgl'],
                     'jam_masuk' => $baris['jam_masuk'],
@@ -711,7 +780,7 @@ class ImportDataLamaAction
      */
     private function initSaldoCuti(array $sumber, array $pegawai, ImportReport $report): void
     {
-        $tahun = CarbonImmutable::now()->year;
+        $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
         $aturan = null;
         foreach (self::CUTI as $kandidat) {
             if ($kandidat['kode'] === 'C01') {
@@ -722,6 +791,13 @@ class ImportDataLamaAction
         if ($aturan === null) {
             throw new RuntimeException('Aturan C01 (cuti tahunan) tidak ditemukan di konstanta CUTI.');
         }
+
+        // Master di database adalah sumber kebenaran; konstanta hanya fallback
+        // untuk dry-run di database yang belum punya baris cuti.
+        $master = DB::table('cuti')->where('kode', $aturan['kode'])->first();
+        $kuota = (int) ($master->kuota ?? $aturan['kuota']);
+        $maksBawa = (int) ($master->maks_bawa ?? $aturan['maks_bawa']);
+
         $pemakaian = [];
 
         foreach ($sumber['pengajuan_cuti'] ?? [] as $baris) {
@@ -739,13 +815,27 @@ class ImportDataLamaAction
                 continue;
             }
 
-            $tahunSumber = (int) substr($dari, 0, 4);
-            if ($tahunSumber < $tahun - 2 || $tahunSumber > $tahun) {
-                continue;
-            }
+            /*
+             * Pemakaian dihitung per tahun kalender, sama seperti
+             * HitungPemakaianCutiAction di aplikasi: pengajuan lintas tahun
+             * tidak boleh seluruhnya dibebankan ke tahun tanggal mulai.
+             */
+            for ($tahunBagian = (int) substr($dari, 0, 4); $tahunBagian <= (int) substr($sampai, 0, 4); $tahunBagian++) {
+                if ($tahunBagian < $tahun - 2 || $tahunBagian > $tahun) {
+                    continue;
+                }
 
-            $kunci = $nip.'|'.$tahunSumber;
-            $pemakaian[$kunci] = ($pemakaian[$kunci] ?? 0) + $this->hariKerjaShift($nip, $dari, $sampai);
+                $segmenDari = max($dari, sprintf('%04d-01-01', $tahunBagian));
+                $segmenSampai = min($sampai, sprintf('%04d-12-31', $tahunBagian));
+
+                if ($segmenDari > $segmenSampai) {
+                    continue;
+                }
+
+                $kunci = $nip.'|'.$tahunBagian;
+                $pemakaian[$kunci] = ($pemakaian[$kunci] ?? 0)
+                    + $this->hariKerjaShift($nip, $segmenDari, $segmenSampai);
+            }
         }
 
         foreach ($pegawai as $pegawaiBaris) {
@@ -753,13 +843,12 @@ class ImportDataLamaAction
 
             foreach ([$tahun - 1, $tahun - 2] as $tahunSumber) {
                 $terpakai = $pemakaian[$nip.'|'.$tahunSumber] ?? 0;
-                $saldo = min(max($aturan['kuota'] - $terpakai, 0), $aturan['maks_bawa']);
+                $saldo = min(max($kuota - $terpakai, 0), $maksBawa);
 
                 if ($saldo <= 0) {
                     continue;
                 }
 
-                $report->catatSaldo($tahunSumber, $saldo);
                 $kunci = $nip.'|'.$aturan['kode'].'|'.$tahunSumber;
 
                 if (isset($this->adaSaldo[$kunci])) {
@@ -767,6 +856,10 @@ class ImportDataLamaAction
 
                     continue;
                 }
+
+                // Dicatat setelah cek baris lama: dry-run run ulang harus sama
+                // dengan hasil eksekusi (tidak menghitung baris yang dilewati).
+                $report->catatSaldo($tahunSumber, $saldo);
 
                 if (! $this->dryRun) {
                     DB::table('saldo_cuti')->insert([
@@ -830,7 +923,7 @@ class ImportDataLamaAction
 
         $report->catatan('Foto presensi tidak dimigrasi (keputusan A): kolom foto_* = NULL, file tetap di server lama.');
         $report->catatan('Lampiran surat hanya namanya yang disimpan (keputusan B); file tetap di server lama.');
-        $report->catatan('User pegawai memakai email {nip}@presensi.test dan password acak — login lewat NIP + reset (issue #21).');
+        $report->catatan('User pegawai baru memakai email {nip}@presensi.test dan password awal dari PEGAWAI_DEFAULT_PASSWORD — login lewat NIP + reset oleh admin (issue #21).');
     }
 
     /**
@@ -839,10 +932,15 @@ class ImportDataLamaAction
     private function muatPeta(): void
     {
         $this->deptId = DB::table('departemen')->pluck('id', 'kode')->all();
-        $this->jamKerjaId = DB::table('jam_kerja')->pluck('id', 'kode')->all();
+        $this->jamKerjaId = DB::table('jam_kerja')->pluck('id', 'kode')
+            ->mapWithKeys(fn (int $id, string $kode): array => [strtoupper($kode) => $id])
+            ->all();
         $this->cutiId = DB::table('cuti')->pluck('id', 'kode')->all();
         $this->pegawaiId = DB::table('pegawai')->pluck('id', 'nip')->all();
         $this->adaUser = DB::table('user')->pluck('id', 'email')->all();
+        $this->hariLibur = DB::table('hari_libur')->pluck('tanggal')
+            ->mapWithKeys(fn (mixed $tanggal): array => [(string) $tanggal => true])
+            ->all();
 
         $this->adaJadwal = DB::table('konfigurasi_jam_kerja')
             ->join('pegawai', 'pegawai.id', '=', 'konfigurasi_jam_kerja.id_pegawai')
@@ -879,6 +977,9 @@ class ImportDataLamaAction
         $this->adaSaldo = DB::table('saldo_cuti')
             ->join('pegawai', 'pegawai.id', '=', 'saldo_cuti.id_pegawai')
             ->join('cuti', 'cuti.id', '=', 'saldo_cuti.id_cuti')
+            // Baris penangguhan (#176) punya unique sendiri dan tidak boleh
+            // menutupi init saldo normal tahun yang sama.
+            ->where('saldo_cuti.ditangguhkan', false)
             ->get(['pegawai.nip', 'cuti.kode', 'saldo_cuti.tahun_sumber'])
             ->mapWithKeys(fn ($baris) => [$baris->nip.'|'.$baris->kode.'|'.$baris->tahun_sumber => true])
             ->all();
@@ -894,7 +995,11 @@ class ImportDataLamaAction
         $jumlah = 0;
 
         while ($tanggal <= $akhir) {
-            if ($this->punyaShift($nip, $tanggal->toDateString())) {
+            $teksTanggal = $tanggal->toDateString();
+
+            // Hari libur tidak dihitung hari kerja (aturan bisnis #1), sama
+            // seperti DaftarHariKerjaAction di aplikasi.
+            if (! isset($this->hariLibur[$teksTanggal]) && $this->punyaShift($nip, $teksTanggal)) {
                 $jumlah++;
             }
             $tanggal = $tanggal->addDay();
@@ -1006,6 +1111,7 @@ class ImportDataLamaAction
         $this->adaSaldo = [];
         $this->pengajuanIdLama = [];
         $this->jadwalBersih = [];
+        $this->hariLibur = [];
         $this->diselaraskan = 0;
         $this->jamTidakDikenal = 0;
         $this->keteranganTerpotong = 0;

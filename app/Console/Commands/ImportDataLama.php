@@ -71,7 +71,7 @@ class ImportDataLama extends Command
             $report = $action->run($nyata, $since, $dryRun, (bool) $this->option('skip-jadwal'));
         } catch (Throwable $e) {
             $this->error('ETL gagal: '.$e->getMessage());
-            $this->line('Pastikan migration #8–#17 sudah dijalankan (php artisan migrate) dan dump terbaca.');
+            $this->line('Periksa path dump, format --since (YYYY-MM-DD), dan pastikan migration sudah dijalankan (php artisan migrate).');
 
             return self::FAILURE;
         }

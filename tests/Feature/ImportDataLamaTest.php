@@ -3,6 +3,7 @@
 use App\Actions\Etl\ImportDataLamaAction;
 use App\Models\Pegawai;
 use App\Services\Etl\ImportReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -92,7 +93,7 @@ test('eksekusi mengimpor data sesuai rancangan dan membersihkan data kotor', fun
     $c01 = DB::table('cuti')->where('kode', 'C01')->first();
     expect(DB::table('departemen')->count())->toBe(1)
         ->and(DB::table('jam_kerja')->count())->toBe(2)
-        ->and(DB::table('cuti')->count())->toBe(4)
+        ->and(DB::table('cuti')->count())->toBe(6)
         ->and($c01->kuota)->toBe(12)
         ->and($c01->maks_hari)->toBe(12)
         ->and($c01->maks_bawa)->toBe(6);
@@ -151,7 +152,7 @@ test('eksekusi mengimpor data sesuai rancangan dan membersihkan data kotor', fun
 test('init saldo_cuti memakai rumus jendela 2 tahun dengan pemakaian hari kerja shift', function () {
     lewatiBilaSkemaEtlBelumAda($this);
 
-    $tahun = now()->year;
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
     $path = tulisDumpLama(sqlDumpLama());
 
     try {
@@ -256,7 +257,8 @@ test('NIP di skip-list dilewati beserta seluruh riwayatnya', function () {
         unlink($path);
     }
 
-    expect($laporan->jumlahBuang('NIP dilewati'))->toBe(1)
+    expect($laporan->jumlahBuang('NIP dilewati'))->toBeGreaterThan(1) // pegawai + jadwal + pengajuan + presensi
+        ->and($laporan->jumlahBuang('NIP bukan pegawai'))->toBe(2) // hanya NIP asing di fixture
         ->and(DB::table('pegawai')->where('nip', $nipBlkm)->exists())->toBeFalse()
         ->and(DB::table('user')->where('email', $nipBlkm.'@presensi.test')->exists())->toBeFalse()
         ->and(DB::table('presensi')->join('pegawai', 'pegawai.id', '=', 'presensi.id_pegawai')
@@ -341,4 +343,274 @@ SQL;
         // Jadwal dump (hanya Sabtu) tetap dipakai: Senin tanpa shift → baris cuti dibuang.
         ->and($laporan->jumlahBuang('non-hadir tanpa shift'))->toBe(1)
         ->and(DB::table('presensi')->count())->toBe(0);
+});
+
+test('dry-run setelah eksekusi tidak menghitung saldo yang sudah ada', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        jalankanEtl($path);
+        $ulang = jalankanEtl($path, dryRun: true);
+    } finally {
+        unlink($path);
+    }
+
+    expect($ulang->jumlahTabel('saldo_cuti', true))->toBe(0)
+        ->and($ulang->jumlahSaldoBaris($tahun - 1))->toBe(0)
+        ->and($ulang->jumlahSaldoBaris($tahun - 2))->toBe(0);
+});
+
+test('init saldo memakai kuota dan maks bawa C01 dari database', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+    DB::table('cuti')->insert([
+        'kode' => 'C01',
+        'nama' => 'Cuti Tahunan',
+        'maks_hari' => 12,
+        'kuota' => 10,
+        'maks_bawa' => 4,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    $saldo = DB::table('saldo_cuti')
+        ->join('pegawai', 'pegawai.id', '=', 'saldo_cuti.id_pegawai')
+        ->join('cuti', 'cuti.id', '=', 'saldo_cuti.id_cuti')
+        ->where('pegawai.nip', '199302032022032001')
+        ->where('cuti.kode', 'C01')
+        ->pluck('saldo_cuti.saldo', 'saldo_cuti.tahun_sumber');
+
+    // Pemakaian 8 hari: Y-1 = min(10-8, 4) = 2; Y-2 = min(10, 4) = 4.
+    expect($saldo[$tahun - 1])->toBe(2)
+        ->and($saldo[$tahun - 2])->toBe(4);
+});
+
+test('pemakaian cuti lintas tahun dibagi per tahun kalender', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+    $nip = '111111111111111111';
+    $dari = ($tahun - 1).'-12-30';
+    $sampai = $tahun.'-01-15';
+
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES ('D001', 'Umum');
+INSERT INTO `jam_kerja` (`kode_jam_kerja`, `nama_jam_kerja`, `awal_jam_masuk`, `jam_masuk`, `akhir_jam_masuk`, `jam_pulang`) VALUES
+('JK01', 'Pagi', '07:30:00', '08:00:00', '08:30:00', '17:00:00');
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Lintas Tahun', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+INSERT INTO `konfigurasi_jamkerja` (`nip`, `hari`, `kode_jam_kerja`) VALUES
+('{$nip}', 'Senin', 'JK01'), ('{$nip}', 'Selasa', 'JK01'), ('{$nip}', 'Rabu', 'JK01'),
+('{$nip}', 'Kamis', 'JK01'), ('{$nip}', 'Jumat', 'JK01');
+INSERT INTO `pengajuan_cuti` (`kode_cuti`, `nip`, `tgl_cuti_dari`, `tgl_cuti_sampai`, `status`, `kode_cutii`, `keterangan`, `doc_sid`, `status_approved`) VALUES
+('CU-1', '{$nip}', '{$dari}', '{$sampai}', 'c', 'C01', 'Lintas tahun', NULL, '1');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    $saldo = DB::table('saldo_cuti')
+        ->join('pegawai', 'pegawai.id', '=', 'saldo_cuti.id_pegawai')
+        ->where('pegawai.nip', $nip)
+        ->where('saldo_cuti.tahun_sumber', $tahun - 1)
+        ->value('saldo_cuti.saldo');
+
+    // Hanya 2 hari kerja di tahun mulai (30–31 Des) → min(12-2, 6) = 6.
+    // Bila seluruh rentang dibebankan ke tahun mulai (13 hari), saldo = 0 dan baris tidak dibuat.
+    expect($saldo)->toBe(6);
+});
+
+test('tahun saldo memakai zona waktu kantor, bukan UTC', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    // 31 Des 2026 18:00 UTC = 1 Jan 2027 01:00 WIB.
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 18:00:00', 'UTC'));
+
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    $tahun = DB::table('saldo_cuti')->distinct()->orderBy('tahun_sumber')->pluck('tahun_sumber')->all();
+
+    expect($tahun)->toContain(2025, 2026)
+        ->and($tahun)->not->toContain(2024);
+});
+
+test('hari libur tidak dihitung sebagai pemakaian saldo cuti', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $libur = now()->subYears(1)->month(6)->day(15)->next('Wednesday')->addDay();
+    DB::table('hari_libur')->insert([
+        'tanggal' => $libur->toDateString(),
+        'nama' => 'Libur uji',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+    $saldo = DB::table('saldo_cuti')
+        ->join('pegawai', 'pegawai.id', '=', 'saldo_cuti.id_pegawai')
+        ->where('pegawai.nip', '199302032022032001')
+        ->where('saldo_cuti.tahun_sumber', $tahun - 1)
+        ->value('saldo_cuti.saldo');
+
+    // Pemakaian 8 hari kerja − 1 hari libur = 7 → min(12-7, 6) = 5.
+    expect($saldo)->toBe(5);
+});
+
+test('baris saldo ditangguhkan tidak menutupi init saldo normal', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $tahun = CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->year;
+    $path = tulisDumpLama(sqlDumpLama());
+
+    try {
+        jalankanEtl($path);
+
+        $pegawai = DB::table('pegawai')->where('nip', '199302032022032001')->first();
+        $cuti = DB::table('cuti')->where('kode', 'C01')->first();
+
+        DB::table('saldo_cuti')->where([
+            'id_pegawai' => $pegawai->id,
+            'id_cuti' => $cuti->id,
+            'tahun_sumber' => $tahun - 1,
+            'ditangguhkan' => false,
+        ])->delete();
+        DB::table('saldo_cuti')->insert([
+            'id_pegawai' => $pegawai->id,
+            'id_cuti' => $cuti->id,
+            'tahun_sumber' => $tahun - 1,
+            'saldo' => 3,
+            'ditangguhkan' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('saldo_cuti')->where([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => $cuti->id,
+        'tahun_sumber' => $tahun - 1,
+        'ditangguhkan' => false,
+    ])->exists())->toBeTrue()
+        ->and(DB::table('saldo_cuti')->where([
+            'id_pegawai' => $pegawai->id,
+            'id_cuti' => $cuti->id,
+            'tahun_sumber' => $tahun - 1,
+            'ditangguhkan' => true,
+        ])->value('saldo'))->toBe(3);
+});
+
+test('baris pegawai rusak tidak meracuni duplikat berikutnya', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip = '222222222222222222';
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES ('D001', 'Umum');
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Uji', 'Staf', NULL, 'D001', '', NULL, NULL),
+('{$nip}', 'Pegawai Uji', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $laporan = jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect($laporan->jumlahBuang('data pegawai tidak lengkap'))->toBe(1)
+        ->and($laporan->jumlahBuang('duplikat pegawai (nip)'))->toBe(0)
+        ->and(DB::table('pegawai')->where('nip', $nip)->count())->toBe(1)
+        ->and(DB::table('user')->count())->toBe(1);
+});
+
+test('kode jam kerja campuran huruf tetap cocok saat impor', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $path = tulisDumpLama(str_replace('JK01', 'Jk01', sqlDumpLama()));
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('jam_kerja')->where('kode', 'JK01')->exists())->toBeTrue()
+        ->and(DB::table('konfigurasi_jam_kerja')->count())->toBe(5)
+        ->and(DB::table('presensi')->where('status', 'hadir')->whereNotNull('id_jam_kerja')->count())->toBe(1);
+});
+
+test('baris non-hadir tidak menyimpan id_jam_kerja', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip = '333333333333333333';
+    $senin = now()->startOfWeek()->toDateString();
+
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES ('D001', 'Umum');
+INSERT INTO `jam_kerja` (`kode_jam_kerja`, `nama_jam_kerja`, `awal_jam_masuk`, `jam_masuk`, `akhir_jam_masuk`, `jam_pulang`) VALUES
+('JK01', 'Pagi', '07:30:00', '08:00:00', '08:30:00', '17:00:00');
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Cuti', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+INSERT INTO `konfigurasi_jamkerja` (`nip`, `hari`, `kode_jam_kerja`) VALUES ('{$nip}', 'Senin', 'JK01');
+INSERT INTO `pengajuan_cuti` (`kode_cuti`, `nip`, `tgl_cuti_dari`, `tgl_cuti_sampai`, `status`, `kode_cutii`, `keterangan`, `doc_sid`, `status_approved`) VALUES
+('CU-1', '{$nip}', '{$senin}', '{$senin}', 'c', 'C01', 'Cuti', NULL, '1');
+INSERT INTO `presensi` (`id`, `nip`, `tgl_presensi`, `jam_in`, `jam_out`, `foto_in`, `foto_out`, `lokasi_in`, `lokasi_out`, `kode_jam_kerja`, `status`, `kode_cuti`) VALUES
+(1, '{$nip}', '{$senin}', NULL, NULL, NULL, NULL, NULL, NULL, 'JK01', 'c', 'CU-1');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        jalankanEtl($path);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('presensi')->where('status', 'cuti')->value('id_jam_kerja'))->toBeNull();
+});
+
+test('dump tanpa INSERT yang dikenali ditolak', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $path = tulisDumpLama('-- hanya komentar');
+
+    try {
+        expect(fn () => jalankanEtl($path))
+            ->toThrow(RuntimeException::class, 'tidak berisi statement INSERT');
+    } finally {
+        unlink($path);
+    }
 });
