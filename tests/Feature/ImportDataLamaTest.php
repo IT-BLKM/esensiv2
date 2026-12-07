@@ -614,3 +614,104 @@ test('dump tanpa INSERT yang dikenali ditolak', function () {
         unlink($path);
     }
 });
+
+test('command menolak --until dengan format yang salah', function () {
+    $path = tulisDumpLama('-- kosong');
+
+    try {
+        $this->artisan('presensi:import-lama', ['--path' => $path, '--until' => '31-12-2026'])
+            ->assertFailed()
+            ->expectsOutputToContain('YYYY-MM-DD');
+    } finally {
+        unlink($path);
+    }
+});
+
+test('command menolak --until yang lebih awal dari --since', function () {
+    $path = tulisDumpLama('-- kosong');
+
+    try {
+        $this->artisan('presensi:import-lama', [
+            '--path' => $path,
+            '--since' => '2026-02-01',
+            '--until' => '2026-01-01',
+            '--dry-run' => true,
+        ])->assertFailed()
+            ->expectsOutputToContain('tidak boleh lebih awal');
+    } finally {
+        unlink($path);
+    }
+});
+
+test('presensi setelah --until tidak diimpor', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip = '111111111111111111';
+    $senin = now()->startOfWeek();
+    $selasa = $senin->copy()->addDay();
+    $rabu = $senin->copy()->addDays(2);
+
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES ('D001', 'Umum');
+INSERT INTO `jam_kerja` (`kode_jam_kerja`, `nama_jam_kerja`, `awal_jam_masuk`, `jam_masuk`, `akhir_jam_masuk`, `jam_pulang`) VALUES
+('JK01', 'Pagi', '07:30:00', '08:00:00', '08:30:00', '17:00:00');
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Jendela', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+INSERT INTO `konfigurasi_jamkerja` (`nip`, `hari`, `kode_jam_kerja`) VALUES
+('{$nip}', 'Senin', 'JK01'), ('{$nip}', 'Selasa', 'JK01'), ('{$nip}', 'Rabu', 'JK01');
+INSERT INTO `presensi` (`id`, `nip`, `tgl_presensi`, `jam_in`, `jam_out`, `foto_in`, `foto_out`, `lokasi_in`, `lokasi_out`, `kode_jam_kerja`, `status`, `kode_cuti`) VALUES
+(1, '{$nip}', '{$senin->toDateString()}', '08:00:00', '17:00:00', NULL, NULL, NULL, NULL, 'JK01', 'h', NULL),
+(2, '{$nip}', '{$selasa->toDateString()}', '08:00:00', '17:00:00', NULL, NULL, NULL, NULL, 'JK01', 'h', NULL),
+(3, '{$nip}', '{$rabu->toDateString()}', '08:00:00', '17:00:00', NULL, NULL, NULL, NULL, 'JK01', 'h', NULL);
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $laporan = app(ImportDataLamaAction::class)->run(
+            $path,
+            $senin->toDateString(),
+            false,
+            false,
+            $selasa->toDateString(),
+        );
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('presensi')->count())->toBe(2)
+        ->and($laporan->jumlahBuang('di luar jendela'))->toBe(1);
+});
+
+test('jendela --since/--until menyaring pengajuan dengan aturan tumpang tindih', function () {
+    lewatiBilaSkemaEtlBelumAda($this);
+
+    $nip = '222222222222222222';
+    $sejak = now()->subMonths(2)->startOfMonth()->toDateString();
+    $sampai = now()->subMonth()->endOfMonth()->toDateString();
+    $sebelum = CarbonImmutable::parse($sejak)->subDays(10);
+    $melewati = CarbonImmutable::parse($sejak)->addDays(3);
+    $dalam = CarbonImmutable::parse($sejak)->addDays(10);
+    $setelah = CarbonImmutable::parse($sampai)->addDays(5);
+
+    $sql = <<<SQL
+INSERT INTO `departemen` (`kode_dept`, `nama_dept`) VALUES ('D001', 'Umum');
+INSERT INTO `pegawai` (`nip`, `nama_lengkap`, `jabatan`, `foto`, `kode_dept`, `no_hp`, `password`, `remember_token`) VALUES
+('{$nip}', 'Pegawai Pengajuan', 'Staf', NULL, 'D001', '08123456789', NULL, NULL);
+INSERT INTO `pengajuan_cuti` (`kode_cuti`, `nip`, `tgl_cuti_dari`, `tgl_cuti_sampai`, `status`, `kode_cutii`, `keterangan`, `doc_sid`, `status_approved`) VALUES
+('CU-1', '{$nip}', '{$sebelum->subDays(2)->toDateString()}', '{$sebelum->toDateString()}', 'c', 'C01', 'Sebelum jendela', NULL, '1'),
+('CU-2', '{$nip}', '{$sebelum->toDateString()}', '{$melewati->toDateString()}', 'c', 'C01', 'Melewati batas', NULL, '1'),
+('CU-3', '{$nip}', '{$dalam->toDateString()}', '{$dalam->addDays(2)->toDateString()}', 'c', 'C01', 'Dalam jendela', NULL, '1'),
+('CU-4', '{$nip}', '{$setelah->toDateString()}', '{$setelah->addDays(2)->toDateString()}', 'c', 'C01', 'Setelah jendela', NULL, '1');
+SQL;
+    $path = tulisDumpLama($sql);
+
+    try {
+        $laporan = app(ImportDataLamaAction::class)->run($path, $sejak, false, false, $sampai);
+    } finally {
+        unlink($path);
+    }
+
+    expect(DB::table('pengajuan')->pluck('keterangan')->sort()->values()->all())
+        ->toBe(['Dalam jendela', 'Melewati batas'])
+        ->and($laporan->jumlahBuang('di luar jendela pengajuan'))->toBe(2);
+});

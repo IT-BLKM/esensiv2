@@ -11,6 +11,7 @@ use Throwable;
 #[Signature('presensi:import-lama
     {--path= : Lokasi file dump SQL lama (wajib di luar repo)}
     {--since= : Batas bawah tanggal presensi YYYY-MM-DD, default 365 hari terakhir}
+    {--until= : Batas atas tanggal impor YYYY-MM-DD; bila diisi, pengajuan ikut disaring}
     {--dry-run : Tampilkan rencana + laporan tanpa menulis apa pun}
     {--skip-jadwal : Jangan tambah baris jadwal per pegawai baru (jadwal database dianggap final)}
     {--force : Lewati konfirmasi sebelum eksekusi}')]
@@ -52,6 +53,13 @@ class ImportDataLama extends Command
             return self::FAILURE;
         }
 
+        $until = $this->option('until');
+        if ($until !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) !== 1) {
+            $this->error("Option --until harus format YYYY-MM-DD, diterima: {$until}");
+
+            return self::FAILURE;
+        }
+
         $dryRun = (bool) $this->option('dry-run');
 
         if (! $dryRun && ! $this->option('force')) {
@@ -68,7 +76,7 @@ class ImportDataLama extends Command
         }
 
         try {
-            $report = $action->run($nyata, $since, $dryRun, (bool) $this->option('skip-jadwal'));
+            $report = $action->run($nyata, $since, $dryRun, (bool) $this->option('skip-jadwal'), $until);
         } catch (Throwable $e) {
             $this->error('ETL gagal: '.$e->getMessage());
             $this->line('Periksa path dump, format --since (YYYY-MM-DD), dan pastikan migration sudah dijalankan (php artisan migrate).');
