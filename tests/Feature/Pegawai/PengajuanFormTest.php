@@ -61,7 +61,7 @@ it('renders the multipart form with every pengajuan field', function () {
         ->assertSee('name="lampiran"', false)
         ->assertDontSee('name="alasan_haji"', false)
         ->assertSee('C01')
-        ->assertSee('Sisa kuota tahun 2026')
+        ->assertSeeText('Sisa kuota tahun N')
         ->assertSee('Wajib untuk Cuti Sakit lebih dari 3 hari kerja')
         ->assertDontSee('name="langsung_setujui"', false);
 });

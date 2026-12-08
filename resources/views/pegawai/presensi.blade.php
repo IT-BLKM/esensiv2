@@ -249,16 +249,14 @@
                             </x-alert>
                         @elseif ($jamKeluar === null)
                             <x-alert variant="warning" title="Absen pulang pengganti">
-                                Terlambat {{ $penggantian['menitTerlambat'] }} menit. Absen pulang antara
-                                <strong>{{ $formatJamGanti($penggantian['targetPulang']) }}</strong>–
-                                <strong>{{ $formatJamGanti($penggantian['batasPulang']) }}</strong>
+                                Terlambat {{ $penggantian['menitTerlambat'] }} menit. Absen pulang minimal
+                                <strong>{{ $formatJamGanti($penggantian['targetPulang']) }}</strong>
                                 agar keterlambatan tidak dipotong.
                             </x-alert>
                         @else
                             <x-alert variant="warning" title="Penggantian belum terpenuhi">
-                                Pulang pukul {{ $formatJamGanti($penggantian['jamSelesai']) }} belum berada di
-                                jendela {{ $formatJamGanti($penggantian['targetPulang']) }}–
-                                {{ $formatJamGanti($penggantian['batasPulang']) }}. Potongan TL tetap dihitung.
+                                Pulang pukul {{ $formatJamGanti($penggantian['jamSelesai']) }} belum mencapai
+                                target {{ $formatJamGanti($penggantian['targetPulang']) }}. Potongan TL tetap dihitung.
                             </x-alert>
                         @endif
                     @endif

@@ -11,10 +11,10 @@
             <x-alert variant="success">{{ session('success') }}</x-alert>
         @endif
 
-        <x-card title="Ringkasan {{ $tahun }}" subtitle="Dihitung dari kuota + tabungan - pemakaian yang sudah tercatat.">
+        <x-card title="Ringkasan N" subtitle="Dihitung dari kuota + tabungan - pemakaian yang sudah tercatat.">
             <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
                 <div class="rounded-md bg-gray-50 px-3 py-2">
-                    <dt class="text-xs text-gray-600">Kuota {{ $tahun }}</dt>
+                    <dt class="text-xs text-gray-600">Kuota <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /></dt>
                     <dd class="font-semibold text-gray-900">{{ $ringkas['kuota'] }} hari</dd>
                 </div>
                 <div class="rounded-md bg-gray-50 px-3 py-2">
@@ -37,7 +37,7 @@
             @if ($ringkas['ditangguhkan'] > 0)
                 <p class="mt-3 rounded-md bg-info-100 px-3 py-2 text-xs font-medium text-info-800">
                     Ditangguhkan {{ $ringkas['ditangguhkan'] }} hari — sudah tidak dihitung pada sisa kuota
-                    {{ $tahun }} dan dibawa penuh ke {{ $tahun + 1 }} tanpa batas tabungan.
+                    <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /> dan dibawa penuh ke {{ $tahun + 1 }} tanpa batas tabungan.
                 </p>
             @endif
         </x-card>
@@ -50,7 +50,7 @@
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label for="saldo_dua_tahun_lalu" class="block text-sm font-medium text-gray-700">
-                            Tabungan {{ $duaTahunLalu }}
+                            Tabungan <x-tahun-cuti :tahun="$duaTahunLalu" :acuan="$tahun" />
                         </label>
                         <x-input
                             id="saldo_dua_tahun_lalu"
@@ -69,7 +69,7 @@
 
                     <div>
                         <label for="saldo_tahun_lalu" class="block text-sm font-medium text-gray-700">
-                            Tabungan {{ $tahunLalu }}
+                            Tabungan <x-tahun-cuti :tahun="$tahunLalu" :acuan="$tahun" />
                         </label>
                         <x-input
                             id="saldo_tahun_lalu"
@@ -88,7 +88,7 @@
                 </div>
 
                 <p class="text-xs text-gray-500">
-                    Angka ini hanya tabungan. Pemakaian {{ $tahun }} tidak diubah dari halaman ini;
+                    Angka ini hanya tabungan. Pemakaian <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /> tidak diubah dari halaman ini;
                     gunakan menu Pengajuan untuk mencatat cuti/sakit/DL historis.
                 </p>
 

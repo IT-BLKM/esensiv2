@@ -47,8 +47,8 @@ it('shows the saldo cuti page with carry-over years', function () {
         ->assertOk()
         ->assertSee('Saldo awal cuti tahunan')
         ->assertSee('Budi Santoso')
-        ->assertSee('Tabungan 2025')
-        ->assertSee('Tabungan 2024');
+        ->assertSeeText('Tabungan N-1')
+        ->assertSeeText('Tabungan N-2');
 });
 
 it('lets an admin save the carry-over balance', function () {

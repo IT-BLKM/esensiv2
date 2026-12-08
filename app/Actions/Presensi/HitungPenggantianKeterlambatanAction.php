@@ -11,10 +11,13 @@ use Carbon\CarbonImmutable;
 /**
  * Hitung penggantian waktu keterlambatan pada hari yang sama.
  *
- * Aturan (keputusan QA, issue #109):
+ * Aturan:
  * - Hanya keterlambatan 1–30 menit yang bisa diganti.
- * - Target pulang = jam pulang shift + menit terlambat.
- * - Jendela absen pulang = target s.d. target + 5 menit.
+ * - Target pulang = jam pulang shift + menit keterlambatan (dibulatkan ke bawah,
+ *   sesuai tampilan menit).
+ * - Absen pulang pada atau setelah target dianggap mengganti; pulang lebih lama
+ *   tetap dihitung (tidak ada batas atas). Toleransi 5 menit hanya disimpan
+ *   sebagai batas tampilan/audit di snapshot.
  * - Telat >30 menit tidak bisa diganti dan langsung mengikuti TL2/TL3.
  * - Penggantian hanya menghapus TL; PSW tetap dihitung terpisah.
  *
@@ -84,6 +87,17 @@ class HitungPenggantianKeterlambatanAction
         $pulangShift = $this->waktu($tanggal, $jamMulai);
         $bisaDiganti = $menitTerlambat <= self::MAKS_MENIT_DIGANTI;
 
+        /*
+         * Target memakai menit terlambat yang dibulatkan ke bawah: penilaian TL
+         * memakai pembulatan ke atas, tetapi menuntut waktu penggantian yang
+         * tidak pernah bisa dipenuhi hanya karena selisih detik akan terasa
+         * tidak adil dan tidak cocok dengan menit yang ditampilkan.
+         */
+        $batasMasuk = $this->waktu($tanggal, (string) $shift->jam_masuk);
+        $masuk = $this->waktu($tanggal, (string) $presensi->jam_masuk);
+        $terlambatDetik = max(0, $masuk->getTimestamp() - $batasMasuk->getTimestamp());
+        $menitTarget = intdiv($terlambatDetik, 60);
+
         if (! $bisaDiganti) {
             return [
                 'tanggal' => $tanggal,
@@ -99,7 +113,7 @@ class HitungPenggantianKeterlambatanAction
             ];
         }
 
-        $target = $pulangShift->addMinutes($menitTerlambat);
+        $target = $pulangShift->addMinutes($menitTarget);
         $batas = $target->addMinutes(self::TOLERANSI_MENIT);
         $targetTeks = $target->format('H:i');
         $batasTeks = $batas->format('H:i');
@@ -122,13 +136,12 @@ class HitungPenggantianKeterlambatanAction
         $keluar = $this->waktu($tanggal, (string) $presensi->jam_keluar);
         $selisihDetik = $keluar->getTimestamp() - $pulangShift->getTimestamp();
         $menitDiganti = $selisihDetik > 0 ? (int) floor($selisihDetik / 60) : 0;
-        $terpenuhi = $keluar->gte($target) && $keluar->lte($batas);
+        $terpenuhi = $keluar->gte($target);
         $keluarTeks = $keluar->format('H:i');
 
         $catatan = match (true) {
-            $terpenuhi => "Terlambat {$menitTerlambat} menit; pulang {$keluarTeks} mengganti dalam jendela {$targetTeks}–{$batasTeks}.",
-            $keluar->lt($target) => "Terlambat {$menitTerlambat} menit; pulang {$keluarTeks} belum mencapai target {$targetTeks}.",
-            default => "Terlambat {$menitTerlambat} menit; pulang {$keluarTeks} melewati batas {$batasTeks}.",
+            $terpenuhi => "Terlambat {$menitTerlambat} menit; pulang {$keluarTeks} memenuhi target {$targetTeks}.",
+            default => "Terlambat {$menitTerlambat} menit; pulang {$keluarTeks} belum mencapai target {$targetTeks}.",
         };
 
         return [

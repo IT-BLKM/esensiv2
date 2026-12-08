@@ -625,14 +625,14 @@ it('records an unfulfilled snapshot when checkout misses the replacement window'
     $this->travelTo(CarbonImmutable::parse('2026-11-25 07:50:00', 'Asia/Jakarta'));
     $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
 
-    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:26:00', 'Asia/Jakarta'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:19:00', 'Asia/Jakarta'));
     $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
 
     $ganti = PenggantianKeterlambatan::query()->sole();
 
     expect($ganti->terpenuhi)->toBeFalse()
-        ->and($ganti->menit_diganti)->toBe(26)
-        ->and($ganti->catatan)->toContain('melewati batas');
+        ->and($ganti->menit_diganti)->toBe(19)
+        ->and($ganti->catatan)->toContain('belum mencapai target');
 });
 
 it('marks lateness over thirty minutes as not replaceable', function () {

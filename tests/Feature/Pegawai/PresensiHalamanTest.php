@@ -310,7 +310,6 @@ it('shows the replacement window after a late check-in', function () {
         ->assertOk()
         ->assertSee('Absen pulang pengganti')
         ->assertSee('16:20')
-        ->assertSee('16:25')
         ->assertSee('agar keterlambatan tidak dipotong');
 });
 
