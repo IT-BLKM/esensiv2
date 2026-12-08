@@ -59,9 +59,8 @@
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="48x48">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
-    <link rel="manifest" href="{{ asset('site.webmanifest') }}">
-    @vite(['resources/css/app.css'])
+    <x-pwa-head />
+    @vite(['resources/css/app.css', 'resources/js/pwa.js'])
 </head>
 <body class="min-h-screen bg-gray-50 text-gray-900">
     <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
@@ -101,6 +100,8 @@
                         } }}
                     </p>
                 </div>
+
+                <x-pasang-aplikasi />
 
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

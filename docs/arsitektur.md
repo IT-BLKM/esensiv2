@@ -58,6 +58,16 @@ Blade view / JSON / PDF / Excel
 | `resources/views/` | Blade per area (`admin/`, `pegawai/`, komponen `x-`) | `admin/tukin-pdf-pegawai.blade.php` |
 | `routes/` | `web.php` + `console.php` (scheduler) | `Schedule::command('cuti:rollover-tahunan')` |
 
+### 2.1 Frontend & PWA
+
+- Semua halaman server-rendered Blade + Tailwind 4; asset dibangun Vite.
+- `resources/js/pwa.js` mendaftarkan `public/sw.js` dan mengatur tombol **Pasang aplikasi**.
+- `public/site.webmanifest` + ikon `android-chrome-*` membuat aplikasi bisa dipasang di HP.
+- `resources/views/components/pwa-head.blade.php` memuat meta PWA (manifest, `theme-color`,
+  meta iOS) untuk semua layout.
+- Service worker hanya meng-cache **aset publik** (`/build/`, `/images/`, ikon) dan
+  `offline.html`. **Halaman ter-auth, foto presensi, dan lampiran tidak pernah di-cache.**
+
 ---
 
 ## 3. Identitas, role, dan login

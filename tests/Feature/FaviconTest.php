@@ -54,9 +54,13 @@ it('links the favicon from every standalone head and both layouts', function () 
         'dev/komponen.blade.php',
     ];
 
-    $wajib = [
+    $wajibLangsung = [
         "asset('favicon.ico')",
         "asset('favicon-32x32.png')",
+    ];
+
+    // Boleh ditulis langsung atau lewat komponen bersama x-pwa-head.
+    $wajibPwa = [
         "asset('apple-touch-icon.png')",
         "asset('site.webmanifest')",
     ];
@@ -66,10 +70,28 @@ it('links the favicon from every standalone head and both layouts', function () 
     foreach ($halaman as $view) {
         $isi = File::get(resource_path('views/'.$view));
 
-        foreach ($wajib as $cari) {
+        foreach ($wajibLangsung as $cari) {
             if (! str_contains($isi, $cari)) {
                 $hilang[] = "{$view} tidak merujuk {$cari}";
             }
+        }
+
+        if (str_contains($isi, '<x-pwa-head')) {
+            continue;
+        }
+
+        foreach ($wajibPwa as $cari) {
+            if (! str_contains($isi, $cari)) {
+                $hilang[] = "{$view} tidak merujuk {$cari}";
+            }
+        }
+    }
+
+    $komponen = File::get(resource_path('views/components/pwa-head.blade.php'));
+
+    foreach ($wajibPwa as $cari) {
+        if (! str_contains($komponen, $cari)) {
+            $hilang[] = "components/pwa-head.blade.php tidak merujuk {$cari}";
         }
     }
 
