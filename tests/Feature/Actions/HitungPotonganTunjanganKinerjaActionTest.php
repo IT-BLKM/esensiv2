@@ -158,9 +158,9 @@ it('extends the late limit by the lateness', function () {
     );
 
     expect($hasil['baris'][0]['levelPsw'])->toBeNull()
-        ->and($hasil['baris'][0]['penggantianTerpenuhi'])->toBeFalse()
+        ->and($hasil['baris'][0]['penggantianTerpenuhi'])->toBeTrue()
         ->and($hasil['baris'][1]['levelPsw'])->toBe('PSW4')
-        ->and($hasil['baris'][1]['levelTl'])->toBe('TL1');
+        ->and($hasil['baris'][1]['levelTl'])->toBeNull();
 });
 
 it('does not treat the replacement window as PSW4', function () {
@@ -338,7 +338,7 @@ it('keeps the lateness deduction when checkout misses the replacement window', f
     $shift = shiftTunjangan();
     $tanggal = '2026-11-03';
 
-    presensiTunjangan($pegawai, $shift, $tanggal, '07:50:00', '16:26:00');
+    presensiTunjangan($pegawai, $shift, $tanggal, '07:50:00', '16:19:00');
 
     $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
         $pegawai,
@@ -375,7 +375,7 @@ it('accumulates only unreplaced lateness in the monthly percentage', function ()
     $shift = shiftTunjangan();
 
     presensiTunjangan($pegawai, $shift, '2026-11-02', '07:50:00', '16:22:00');
-    presensiTunjangan($pegawai, $shift, '2026-11-03', '07:50:00', '16:26:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-03', '07:50:00', '16:19:00');
 
     $hasil = app(HitungPotonganTunjanganKinerjaAction::class)->bulanan($pegawai, 2026, 11);
 

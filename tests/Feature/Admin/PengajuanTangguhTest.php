@@ -394,7 +394,7 @@ it('shows the deferral status, reason, and deferred balance to the employee', fu
     $this->actingAs($user)
         ->get(route('pengajuan.index'))
         ->assertOk()
-        ->assertSee('Ditangguhkan tahun 2026 (dibawa penuh ke 2027)');
+        ->assertSeeText('Ditangguhkan tahun N (dibawa penuh ke 2027)');
 });
 
 it('splits a deferral that crosses the year boundary per calendar year', function () {

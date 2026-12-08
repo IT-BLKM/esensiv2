@@ -64,7 +64,7 @@ it('accepts checkout inside the replacement window', function (string $jamKeluar
     'tepat di target' => ['16:20:00', true, '16:20:00', '16:25:00'],
     'tepat di batas' => ['16:25:00', true, '16:20:00', '16:25:00'],
     'sebelum target' => ['16:19:00', false, '16:20:00', '16:25:00'],
-    'melewati batas' => ['16:26:00', false, '16:20:00', '16:25:00'],
+    'melewati toleransi tetap mengganti' => ['16:26:00', true, '16:20:00', '16:25:00'],
     'pulang normal' => ['16:00:00', false, '16:20:00', '16:25:00'],
 ]);
 

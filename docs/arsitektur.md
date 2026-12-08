@@ -186,6 +186,10 @@ Tabungan C01 disimpan di `saldo_cuti` per `tahun_sumber` (Y-1, Y-2), dibatasi
 tabungan **FIFO** (paling lama dulu) baru kuota tahun berjalan. Detail angka ada di
 docblock masing-masing Action dan `database-design.md` aturan #4–#7.
 
+Di UI, tahun cuti ditampilkan relatif lewat komponen `x-tahun-cuti`: **N** untuk tahun
+berjalan, **N-1** dan **N-2** untuk tabungan dua tahun sebelumnya. Tahun aslinya tetap
+ada di atribut `title`.
+
 ---
 
 ## 7. Laporan & monitoring

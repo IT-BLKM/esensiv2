@@ -30,7 +30,7 @@
                             <p class="mt-1 text-lg font-semibold text-brand-900">{{ $sisaCuti['totalTersedia'] }} hari</p>
                         </div>
                         <div class="rounded-md border border-gray-200 px-3 py-2">
-                            <p class="text-xs text-gray-600">Sisa kuota {{ $sisaCuti['tahun'] }}</p>
+                            <p class="text-xs text-gray-600">Sisa kuota <x-tahun-cuti :tahun="$sisaCuti['tahun']" :acuan="$sisaCuti['tahun']" /></p>
                             <p class="mt-1 text-lg font-semibold text-gray-900">{{ $sisaCuti['sisaKuota'] }} hari</p>
                         </div>
                         <div class="rounded-md border border-gray-200 px-3 py-2">
@@ -49,7 +49,7 @@
                                 <p class="flex items-baseline justify-between gap-3">
                                     <span class="text-gray-600">
                                         {{ $tabungan['ditangguhkan'] ? 'Ditangguhkan' : 'Tabungan' }}
-                                        {{ $tabungan['tahun_sumber'] }}
+                                        <x-tahun-cuti :tahun="$tabungan['tahun_sumber']" :acuan="$sisaCuti['tahun']" />
                                     </span>
                                     <span class="font-medium text-gray-900">{{ $tabungan['sisa'] }} hari</span>
                                 </p>
@@ -57,7 +57,7 @@
                             @if ($sisaCuti['ditangguhkan'] > 0)
                                 <p class="flex items-baseline justify-between gap-3">
                                     <span class="text-gray-600">
-                                        Ditangguhkan tahun {{ $sisaCuti['tahun'] }} (dibawa penuh ke {{ $sisaCuti['tahun'] + 1 }})
+                                        Ditangguhkan tahun <x-tahun-cuti :tahun="$sisaCuti['tahun']" :acuan="$sisaCuti['tahun']" /> (dibawa penuh ke {{ $sisaCuti['tahun'] + 1 }})
                                     </span>
                                     <span class="font-medium text-gray-900">{{ $sisaCuti['ditangguhkan'] }} hari</span>
                                 </p>

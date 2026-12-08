@@ -59,6 +59,8 @@ class Presensi extends Model
     /**
      * Shift yang berlaku saat baris presensi dicatat. Dipakai menghitung
      * keterlambatan dari `jam_kerja.jam_masuk` (issue #34), bukan angka tetap.
+     *
+     * @return BelongsTo<JamKerja, $this>
      */
     public function jamKerja(): BelongsTo
     {

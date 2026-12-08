@@ -112,13 +112,13 @@
                                             @elseif ($penggantian['terpenuhi'])
                                                 <x-badge variant="success">Terlambat {{ $baris['menitTerlambat'] }} menit — diganti</x-badge>
                                                 <span class="mt-1 block text-xs text-gray-600">
-                                                    Pulang {{ $formatJamGanti($penggantian['jamSelesai']) }} (jendela
-                                                    {{ $formatJamGanti($penggantian['targetPulang']) }}–{{ $formatJamGanti($penggantian['batasPulang']) }})
+                                                    Pulang {{ $formatJamGanti($penggantian['jamSelesai']) }} (target
+                                                    {{ $formatJamGanti($penggantian['targetPulang']) }})
                                                 </span>
                                             @else
                                                 <x-badge variant="warning">Terlambat {{ $baris['menitTerlambat'] }} menit — belum diganti</x-badge>
                                                 <span class="mt-1 block text-xs text-gray-600">
-                                                    Target pulang {{ $formatJamGanti($penggantian['targetPulang']) }}–{{ $formatJamGanti($penggantian['batasPulang']) }}
+                                                    Target pulang minimal {{ $formatJamGanti($penggantian['targetPulang']) }}
                                                 </span>
                                             @endif
                                         @else

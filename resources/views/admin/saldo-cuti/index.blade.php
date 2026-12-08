@@ -3,8 +3,9 @@
         <div>
             <h1 class="text-xl font-semibold text-gray-900">Saldo awal cuti tahunan</h1>
             <p class="mt-1 text-sm text-gray-600">
-                Isi tabungan cuti {{ $tahunLalu }} dan {{ $duaTahunLalu }} untuk migrasi awal.
-                Pemakaian {{ $tahun }} tetap dihitung dari presensi dan pengajuan yang disetujui.
+                Isi tabungan cuti <x-tahun-cuti :tahun="$tahunLalu" :acuan="$tahun" /> dan
+                <x-tahun-cuti :tahun="$duaTahunLalu" :acuan="$tahun" /> untuk migrasi awal.
+                Pemakaian <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /> tetap dihitung dari presensi dan pengajuan yang disetujui.
             </p>
         </div>
 
@@ -45,10 +46,10 @@
                     <tr>
                         <x-table.th align="center">No</x-table.th>
                         <x-table.th>Pegawai</x-table.th>
-                        <x-table.th align="center">Tabungan {{ $duaTahunLalu }}</x-table.th>
-                        <x-table.th align="center">Tabungan {{ $tahunLalu }}</x-table.th>
-                        <x-table.th align="center">Terpakai {{ $tahun }}</x-table.th>
-                        <x-table.th align="center">Sisa kuota {{ $tahun }}</x-table.th>
+                        <x-table.th align="center">Tabungan <x-tahun-cuti :tahun="$duaTahunLalu" :acuan="$tahun" /></x-table.th>
+                        <x-table.th align="center">Tabungan <x-tahun-cuti :tahun="$tahunLalu" :acuan="$tahun" /></x-table.th>
+                        <x-table.th align="center">Terpakai <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /></x-table.th>
+                        <x-table.th align="center">Sisa kuota <x-tahun-cuti :tahun="$tahun" :acuan="$tahun" /></x-table.th>
                         <x-table.th align="center">Total tersedia</x-table.th>
                         <x-table.th align="right">Aksi</x-table.th>
                     </tr>

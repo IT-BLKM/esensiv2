@@ -220,7 +220,7 @@ it('shows replacement status for late rows', function () {
     $shift = shiftHistoriPresensi();
 
     buatHistoriPresensi($pegawai, '2026-11-02', shift: $shift, jamMasuk: '07:50:00', jamKeluar: '16:22:00');
-    buatHistoriPresensi($pegawai, '2026-11-03', shift: $shift, jamMasuk: '07:50:00', jamKeluar: '16:26:00');
+    buatHistoriPresensi($pegawai, '2026-11-03', shift: $shift, jamMasuk: '07:50:00', jamKeluar: '16:19:00');
     buatHistoriPresensi($pegawai, '2026-11-04', shift: $shift, jamMasuk: '08:01:00', jamKeluar: '16:31:00');
 
     $this->actingAs($user)->get(route('histori.index'))
@@ -228,7 +228,7 @@ it('shows replacement status for late rows', function () {
         ->assertSee('— diganti')
         ->assertSee('— belum diganti')
         ->assertSee('— tidak bisa diganti')
-        ->assertSee('16:20–16:25');
+        ->assertSee('Target pulang minimal 16:20');
 });
 
 it('labels a scheduled day without presensi using the effective WFH shift', function () {
