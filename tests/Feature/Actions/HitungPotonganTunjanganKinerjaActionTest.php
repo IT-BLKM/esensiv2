@@ -551,6 +551,61 @@ it('skips holidays and approved leave without attendance rows', function () {
     expect($hasil['baris'])->toBe([]);
 });
 
+it('skips pending leave without attendance rows', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    Pengajuan::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => null,
+        'tanggal_mulai' => '2026-11-25',
+        'tanggal_berakhir' => '2026-11-25',
+        'jenis' => 'dl',
+        'mode_dl' => 'setengah',
+        'keterangan' => 'Menunggu persetujuan',
+        'status' => 'pending',
+    ]);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toBe([]);
+});
+
+it('keeps evaluating days whose leave was rejected', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
+
+    $pegawai = pegawaiTunjanganTerjadwal();
+    $shift = shiftTunjangan();
+    jadwalkanTunjangan($pegawai, $shift, ['Rabu']);
+
+    Pengajuan::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_cuti' => null,
+        'tanggal_mulai' => '2026-11-25',
+        'tanggal_berakhir' => '2026-11-25',
+        'jenis' => 'dl',
+        'mode_dl' => 'setengah',
+        'keterangan' => 'Ditolak',
+        'status' => 'rejected',
+    ]);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-25'),
+        CarbonImmutable::parse('2026-11-25'),
+    );
+
+    expect($hasil['baris'])->toHaveCount(1)
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL3');
+});
+
 it('skips excluded shifts for days without attendance', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-25 10:00:00', 'Asia/Jakarta'));
 

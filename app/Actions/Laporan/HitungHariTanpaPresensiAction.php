@@ -77,7 +77,7 @@ class HitungHariTanpaPresensiAction
         $sudahAda = array_fill_keys($tanggalAdaPresensi, true);
         $hariLibur = $this->hariLibur($batasAwal, $batasAkhir);
         $dibuatPada = $this->tanggalDibuat($pegawai);
-        $pengajuan = $this->tanggalPengajuanApproved($pegawai, $batasAwal, $batasAkhir);
+        $pengajuan = $this->tanggalPengajuan($batasAwal, $batasAkhir, $pegawai);
         $kodeDiabaikan = $this->kodeJamKerjaDiabaikan();
         $hasil = [];
 
@@ -174,12 +174,14 @@ class HitungHariTanpaPresensiAction
     }
 
     /**
-     * Peta tanggal yang tercakup pengajuan approved, supaya cuti/sakit/DL
-     * resmi tidak pernah dianggap tidak hadir.
+     * Peta tanggal yang tercakup pengajuan pending atau approved, supaya
+     * cuti/sakit/DL resmi maupun yang masih menunggu keputusan tidak pernah
+     * dianggap tidak hadir. Pengajuan yang ditolak tidak masuk peta, sehingga
+     * TL3/PSW4 hari itu otomatis kembali dinilai.
      *
      * @return array<string, true>
      */
-    private function tanggalPengajuanApproved(Pegawai $pegawai, CarbonImmutable $mulai, CarbonImmutable $selesai): array
+    private function tanggalPengajuan(CarbonImmutable $mulai, CarbonImmutable $selesai, Pegawai $pegawai): array
     {
         $key = $pegawai->id.'|'.$mulai->year.'-'.$selesai->year;
 
@@ -191,7 +193,7 @@ class HitungHariTanpaPresensiAction
         $akhirTahun = $selesai->copy()->endOfYear();
         $pengajuan = Pengajuan::query()
             ->where('id_pegawai', $pegawai->id)
-            ->where('status', 'approved')
+            ->whereIn('status', ['pending', 'approved'])
             ->where('tanggal_mulai', '<=', $akhirTahun->toDateString())
             ->where('tanggal_berakhir', '>=', $awalTahun->toDateString())
             ->get(['tanggal_mulai', 'tanggal_berakhir']);
