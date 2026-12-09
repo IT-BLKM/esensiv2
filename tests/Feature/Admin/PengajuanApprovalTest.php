@@ -224,12 +224,15 @@ it('does not create presensi rows for a weekend-only range', function () {
         ->and(Presensi::query()->where('id_pengajuan', $pengajuan->id)->count())->toBe(0);
 });
 
-it('rejects the whole approval when a hadir presensi already exists', function () {
+it('approves by skipping days that already have a presensi', function () {
     $admin = adminPengajuanApproval();
     [, $pegawai] = akunPengajuanApproval();
     $cuti = cutiPengajuanApproval();
+    $shift = shiftPengajuanApproval();
 
-    Presensi::factory()->create([
+    jadwalkanPengajuanApproval($pegawai, $shift);
+
+    $hadir = Presensi::factory()->create([
         'id_pegawai' => $pegawai->id,
         'tgl_presensi' => '2026-11-20',
         'status' => 'hadir',
@@ -241,10 +244,14 @@ it('rejects the whole approval when a hadir presensi already exists', function (
         ->actingAs($admin)
         ->post(route('admin.pengajuan.approve', $pengajuan))
         ->assertRedirect(route('admin.pengajuan.show', $pengajuan))
-        ->assertSessionHasErrors('pengajuan');
+        ->assertSessionHas('success');
 
-    expect($pengajuan->fresh()->status)->toBe('pending')
-        ->and(Presensi::query()->where('id_pengajuan', $pengajuan->id)->count())->toBe(0);
+    expect($pengajuan->fresh()->status)->toBe('approved')
+        ->and($hadir->fresh()->status)->toBe('hadir')
+        ->and(Presensi::query()
+            ->where('id_pengajuan', $pengajuan->id)
+            ->pluck('tgl_presensi')
+            ->all())->toBe(['2026-11-23']);
 });
 
 it('rejects the whole approval when another approved pengajuan overlaps', function () {

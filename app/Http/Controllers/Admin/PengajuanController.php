@@ -108,7 +108,7 @@ class PengajuanController extends Controller
         $pengajuan = null;
 
         try {
-            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, pengajuanPotongan: Pengajuan|null} $hasil */
+            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, pengajuanPotongan: Pengajuan|null} $hasil */
             $hasil = DB::transaction(function () use (
                 $create,
                 $approve,
@@ -121,7 +121,7 @@ class PengajuanController extends Controller
                 $pengajuan = $create($user, $data, $pegawai);
 
                 if (! $langsungSetujui) {
-                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0, 'pengajuanPotongan' => null];
+                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0, 'jumlahDilewati' => 0, 'pengajuanPotongan' => null];
                 }
 
                 return $approve($user, $pengajuan);
@@ -147,6 +147,7 @@ class PengajuanController extends Controller
             ? 'Pengajuan Dinas Luar setengah hari dibuat dan langsung disetujui. Pegawai cukup absen sekali pada hari tersebut.'
             : "Pengajuan untuk {$pegawai->nama} dibuat dan langsung disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
 
+        $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -206,6 +207,7 @@ class PengajuanController extends Controller
                 ? 'Pengajuan Dinas Luar setengah hari disetujui. Pegawai cukup absen sekali pada hari tersebut.'
                 : "Pengajuan disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
 
+        $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -333,5 +335,12 @@ class PengajuanController extends Controller
         }
 
         return " Pemotongan Cuti Tahunan dicatat pada pengajuan #{$pengajuanPotongan->id}.";
+    }
+
+    private function pesanHariDilewati(int $jumlah): string
+    {
+        return $jumlah > 0
+            ? " {$jumlah} hari dilewati karena sudah ada presensi."
+            : '';
     }
 }

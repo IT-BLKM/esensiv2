@@ -41,7 +41,7 @@ class ApprovePengajuanAction
     ) {}
 
     /**
-     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, pengajuanPotongan: Pengajuan|null}
+     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, pengajuanPotongan: Pengajuan|null}
      */
     public function __invoke(User $admin, Pengajuan $pengajuan, ?string $catatan = null): array
     {
@@ -80,24 +80,6 @@ class ApprovePengajuanAction
                     ]);
                 }
 
-                $presensiBentrok = Presensi::query()
-                    ->where('id_pegawai', $terkunci->id_pegawai)
-                    ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
-                    ->orderBy('tgl_presensi')
-                    ->first(['tgl_presensi', 'status']);
-
-                if ($presensiBentrok !== null) {
-                    $tanggal = CarbonImmutable::parse((string) $presensiBentrok->tgl_presensi)->format('d/m/Y');
-                    $jenis = $presensiBentrok->status === 'hadir'
-                        ? 'presensi hadir'
-                        : "presensi {$presensiBentrok->status}";
-
-                    throw ValidationException::withMessages([
-                        'pengajuan' => "Tidak bisa disetujui: sudah ada {$jenis} pada {$tanggal}. "
-                            .'Tolak pengajuan ini atau perbaiki data presensi tersebut.',
-                    ]);
-                }
-
                 $pengajuanBentrok = Pengajuan::query()
                     ->where('id_pegawai', $terkunci->id_pegawai)
                     ->where('id', '!=', $terkunci->id)
@@ -116,6 +98,20 @@ class ApprovePengajuanAction
                     ]);
                 }
 
+                /*
+                 * Hari yang sudah punya baris presensi dilewati, bukan
+                 * dibatalkan seluruhnya: pegawai mungkin sudah absen pada
+                 * sebagian hari. Baris yang ada tidak ditimpa, dan hari itu
+                 * tidak memakai kuota cuti.
+                 */
+                $tanggalAdaPresensi = Presensi::query()
+                    ->where('id_pegawai', $terkunci->id_pegawai)
+                    ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
+                    ->pluck('tgl_presensi')
+                    ->map(fn (mixed $tanggal): string => (string) $tanggal)
+                    ->flip()
+                    ->all();
+
                 $terkunci->loadMissing(['pegawai', 'cuti']);
 
                 $dlSetengah = $terkunci->jenis === 'dl'
@@ -125,6 +121,13 @@ class ApprovePengajuanAction
                 $hariKerja = $dlSetengah
                     ? []
                     : ($this->daftarHariKerja)($terkunci->pegawai, $mulai, $selesai);
+
+                $jumlahHariAwal = count($hariKerja);
+                $hariKerja = array_values(array_filter(
+                    $hariKerja,
+                    fn (array $hari): bool => ! isset($tanggalAdaPresensi[$hari['tanggal']]),
+                ));
+                $jumlahDilewati = $jumlahHariAwal - count($hariKerja);
 
                 /*
                  * Kuota dicek ulang saat approve: pengajuan pending lain bisa
@@ -189,6 +192,7 @@ class ApprovePengajuanAction
                 return [
                     'pengajuan' => $terkunci->refresh(),
                     'jumlahPresensi' => count($hariKerja),
+                    'jumlahDilewati' => $jumlahDilewati,
                     'pengajuanPotongan' => $pengajuanPotongan,
                 ];
             });
