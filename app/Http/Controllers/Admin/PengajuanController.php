@@ -108,7 +108,7 @@ class PengajuanController extends Controller
         $pengajuan = null;
 
         try {
-            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, pengajuanPotongan: Pengajuan|null} $hasil */
+            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, pengajuanPotongan: Pengajuan|null} $hasil */
             $hasil = DB::transaction(function () use (
                 $create,
                 $approve,
@@ -121,7 +121,7 @@ class PengajuanController extends Controller
                 $pengajuan = $create($user, $data, $pegawai);
 
                 if (! $langsungSetujui) {
-                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0, 'jumlahDilewati' => 0, 'pengajuanPotongan' => null];
+                    return ['pengajuan' => $pengajuan, 'jumlahPresensi' => 0, 'jumlahDilewati' => 0, 'jumlahDikonversi' => 0, 'pengajuanPotongan' => null];
                 }
 
                 return $approve($user, $pengajuan);
@@ -148,6 +148,7 @@ class PengajuanController extends Controller
             : "Pengajuan untuk {$pegawai->nama} dibuat dan langsung disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
 
         $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
+        $pesan .= $this->pesanDikonversi($hasil['jumlahDikonversi']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -208,6 +209,7 @@ class PengajuanController extends Controller
                 : "Pengajuan disetujui. {$hasil['jumlahPresensi']} baris presensi hari kerja dibuat.";
 
         $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
+        $pesan .= $this->pesanDikonversi($hasil['jumlahDikonversi']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -341,6 +343,13 @@ class PengajuanController extends Controller
     {
         return $jumlah > 0
             ? " {$jumlah} hari dilewati karena sudah ada presensi."
+            : '';
+    }
+
+    private function pesanDikonversi(int $jumlah): string
+    {
+        return $jumlah > 0
+            ? " {$jumlah} baris presensi parsial dikonversi menjadi status pengajuan."
             : '';
     }
 }
