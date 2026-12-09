@@ -41,7 +41,7 @@ class ApprovePengajuanAction
     ) {}
 
     /**
-     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, pengajuanPotongan: Pengajuan|null}
+     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, pengajuanPotongan: Pengajuan|null}
      */
     public function __invoke(User $admin, Pengajuan $pengajuan, ?string $catatan = null): array
     {
@@ -80,24 +80,6 @@ class ApprovePengajuanAction
                     ]);
                 }
 
-                $presensiBentrok = Presensi::query()
-                    ->where('id_pegawai', $terkunci->id_pegawai)
-                    ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
-                    ->orderBy('tgl_presensi')
-                    ->first(['tgl_presensi', 'status']);
-
-                if ($presensiBentrok !== null) {
-                    $tanggal = CarbonImmutable::parse((string) $presensiBentrok->tgl_presensi)->format('d/m/Y');
-                    $jenis = $presensiBentrok->status === 'hadir'
-                        ? 'presensi hadir'
-                        : "presensi {$presensiBentrok->status}";
-
-                    throw ValidationException::withMessages([
-                        'pengajuan' => "Tidak bisa disetujui: sudah ada {$jenis} pada {$tanggal}. "
-                            .'Tolak pengajuan ini atau perbaiki data presensi tersebut.',
-                    ]);
-                }
-
                 $pengajuanBentrok = Pengajuan::query()
                     ->where('id_pegawai', $terkunci->id_pegawai)
                     ->where('id', '!=', $terkunci->id)
@@ -116,6 +98,20 @@ class ApprovePengajuanAction
                     ]);
                 }
 
+                /*
+                 * Hari dengan presensi lengkap atau non-hadir dilewati, bukan
+                 * dibatalkan seluruhnya. Baris hadir yang belum lengkap (hanya
+                 * masuk atau hanya pulang) tetap dipakai, lalu dikonversi
+                 * menjadi baris pengajuan supaya tidak tersisa setengah absen
+                 * yang tetap dinilai TL/PSW.
+                 */
+                $presensiAda = Presensi::query()
+                    ->where('id_pegawai', $terkunci->id_pegawai)
+                    ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
+                    ->get(['id', 'tgl_presensi', 'status', 'jam_masuk', 'jam_keluar'])
+                    ->keyBy(fn (Presensi $item): string => (string) $item->tgl_presensi)
+                    ->all();
+
                 $terkunci->loadMissing(['pegawai', 'cuti']);
 
                 $dlSetengah = $terkunci->jenis === 'dl'
@@ -125,6 +121,17 @@ class ApprovePengajuanAction
                 $hariKerja = $dlSetengah
                     ? []
                     : ($this->daftarHariKerja)($terkunci->pegawai, $mulai, $selesai);
+
+                $jumlahHariAwal = count($hariKerja);
+                $hariKerja = array_values(array_filter(
+                    $hariKerja,
+                    fn (array $hari): bool => $this->bolehDipakai($presensiAda[$hari['tanggal']] ?? null),
+                ));
+                $jumlahDilewati = $jumlahHariAwal - count($hariKerja);
+                $jumlahDikonversi = count(array_filter(
+                    $hariKerja,
+                    fn (array $hari): bool => isset($presensiAda[$hari['tanggal']]),
+                ));
 
                 /*
                  * Kuota dicek ulang saat approve: pengajuan pending lain bisa
@@ -166,7 +173,7 @@ class ApprovePengajuanAction
                 ]);
 
                 foreach ($hariC03 as $hari) {
-                    $this->buatPresensi($terkunci, $terkunci->id, $hari);
+                    $this->terapkanPresensi($terkunci, $terkunci->id, $hari, $presensiAda[$hari['tanggal']] ?? null);
                 }
 
                 $pengajuanPotongan = null;
@@ -182,13 +189,15 @@ class ApprovePengajuanAction
                     );
 
                     foreach ($potongan['c01'] as $hari) {
-                        $this->buatPresensi($terkunci, $pengajuanPotongan->id, $hari);
+                        $this->terapkanPresensi($terkunci, $pengajuanPotongan->id, $hari, $presensiAda[$hari['tanggal']] ?? null);
                     }
                 }
 
                 return [
                     'pengajuan' => $terkunci->refresh(),
-                    'jumlahPresensi' => count($hariKerja),
+                    'jumlahPresensi' => count($hariKerja) - $jumlahDikonversi,
+                    'jumlahDilewati' => $jumlahDilewati,
+                    'jumlahDikonversi' => $jumlahDikonversi,
                     'pengajuanPotongan' => $pengajuanPotongan,
                 ];
             });
@@ -295,6 +304,42 @@ class ApprovePengajuanAction
     /**
      * @param  array{id_jam_kerja: int|null, tanggal: string}  $hari
      */
+    /**
+     * Hari dengan presensi lengkap atau non-hadir dilewati. Baris hadir yang
+     * belum lengkap tetap dipakai agar bisa dikonversi menjadi baris pengajuan.
+     */
+    private function bolehDipakai(?Presensi $presensi): bool
+    {
+        if ($presensi === null) {
+            return true;
+        }
+
+        return $presensi->status === 'hadir'
+            && ($presensi->jam_masuk === null || $presensi->jam_keluar === null);
+    }
+
+    /**
+     * Buat baris presensi baru, atau konversi baris hadir parsial menjadi baris
+     * pengajuan. Jam, foto, dan koordinat yang sudah tercatat dipertahankan
+     * sebagai jejak; shift dilepas karena baris non-hadir tidak membawa shift.
+     *
+     * @param  array{id_jam_kerja: int|null, tanggal: string}  $hari
+     */
+    private function terapkanPresensi(Pengajuan $pengajuan, int $idPengajuan, array $hari, ?Presensi $lama): void
+    {
+        if (! $lama instanceof Presensi) {
+            $this->buatPresensi($pengajuan, $idPengajuan, $hari);
+
+            return;
+        }
+
+        $lama->update([
+            'id_pengajuan' => $idPengajuan,
+            'id_jam_kerja' => null,
+            'status' => $pengajuan->jenis,
+        ]);
+    }
+
     private function buatPresensi(Pengajuan $pengajuan, int $idPengajuan, array $hari): void
     {
         Presensi::query()->create([
