@@ -157,6 +157,18 @@
                 tombol.setAttribute('aria-label', sedangTerbuka ? 'Buka menu navigasi' : 'Tutup menu navigasi');
             });
         })();
+
+        /*
+         * Pintu tersembunyi koreksi presensi: Ctrl+Alt+K.
+         * Tidak ada tautan di menu; halaman berikutnya tetap meminta
+         * password akun admin sebelum bisa dipakai.
+         */
+        document.addEventListener('keydown', (event) => {
+            if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                window.location.assign(@js(route('admin.presensi-koreksi.index')));
+            }
+        });
     </script>
 
     @stack('scripts')
