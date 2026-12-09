@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\MonitoringController;
 use App\Http\Controllers\Admin\PegawaiController;
 use App\Http\Controllers\Admin\PegawaiPasswordController;
 use App\Http\Controllers\Admin\PengajuanController as PengajuanAdminController;
+use App\Http\Controllers\Admin\PresensiKoreksiController;
 use App\Http\Controllers\Admin\RekapKeterlambatanController;
 use App\Http\Controllers\Admin\SaldoCutiController;
 use App\Http\Controllers\Admin\TukinController;
@@ -198,6 +199,28 @@ Route::middleware('auth')->group(function () {
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])
             ->name('konfigurasi.update');
+
+        /*
+         * Koreksi presensi manual: sengaja TIDAK ditautkan di sidebar.
+         * Dibuka lewat Ctrl+Alt+K (layout admin) atau URL langsung, lalu wajib
+         * password akun admin. CRUD dijaga middleware `koreksi-presensi`.
+         */
+        Route::prefix('presensi-koreksi')->name('presensi-koreksi.')->group(function () {
+            Route::get('/buka', [PresensiKoreksiController::class, 'unlock'])->name('unlock');
+            Route::post('/buka', [PresensiKoreksiController::class, 'unlockStore'])
+                ->middleware('throttle:6,1')
+                ->name('unlock.store');
+            Route::post('/kunci', [PresensiKoreksiController::class, 'lock'])->name('lock');
+
+            Route::middleware('koreksi-presensi')->group(function () {
+                Route::get('/', [PresensiKoreksiController::class, 'index'])->name('index');
+                Route::get('/tambah', [PresensiKoreksiController::class, 'create'])->name('create');
+                Route::post('/', [PresensiKoreksiController::class, 'store'])->name('store');
+                Route::get('/{presensi}/edit', [PresensiKoreksiController::class, 'edit'])->name('edit');
+                Route::put('/{presensi}', [PresensiKoreksiController::class, 'update'])->name('update');
+                Route::delete('/{presensi}', [PresensiKoreksiController::class, 'destroy'])->name('destroy');
+            });
+        });
     });
 
     /*

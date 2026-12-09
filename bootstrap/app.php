@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\PastikanKoreksiPresensiTerbuka;
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -14,7 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['role' => RoleMiddleware::class]);
+        $middleware->alias([
+            'role' => RoleMiddleware::class,
+            'koreksi-presensi' => PastikanKoreksiPresensiTerbuka::class,
+        ]);
 
         // #18 belum tentu ter-merge; pakai route('login') bila sudah tersedia.
         $middleware->redirectGuestsTo(fn () => Route::has('login') ? route('login') : '/login');

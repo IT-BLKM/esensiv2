@@ -126,6 +126,10 @@ Aturan penting:
 `CariMonitoringKehadiranAction` (monitoring admin), `CariPresensiAction` (detail).
 Semua perhitungan menit memakai Action yang sama dengan laporan agar angka konsisten.
 
+**Koreksi manual admin** ada di area tersembunyi `/admin/presensi-koreksi` (dibuka
+`Ctrl+Alt+K` atau URL langsung), dijaga password akun admin yang diminta ulang dan
+setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di menu.
+
 ---
 
 ## 5. Jadwal & WFH bergilir

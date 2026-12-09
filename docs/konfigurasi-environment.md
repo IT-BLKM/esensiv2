@@ -89,6 +89,7 @@ Opsional: `MEMCACHED_HOST`, `REDIS_*` bila nanti memakai Memcached/Redis.
 | `PRESENSI_ZONA_WAKTU` | `Asia/Jakarta` | Zona waktu penilaian tanggal absensi |
 | `PRESENSI_NAMA_KANTOR` | `Balai Laboratorium Kesehatan Masyarakat Palembang` | Header laporan |
 | `PRESENSI_ALAMAT_KANTOR` | `Jl. SMB II No. 55, ...` | Header laporan |
+| `PRESENSI_KOREKSI_MENIT` | `20` | Lama (menit) area koreksi presensi admin tetap terbuka setelah password |
 
 **Penting:** nilai lokasi di tabel `pengaturan` (diubah admin lewat menu
 Konfigurasi) **menang** atas `.env`. `.env` hanya nilai awal/fallback. Isi

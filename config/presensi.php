@@ -83,4 +83,16 @@ return [
         'Jl. SMB II No. 55, KM. 11 Alang-alang Lebar, Palembang 30154',
     ),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Koreksi Presensi (area admin tersembunyi)
+    |--------------------------------------------------------------------------
+    |
+    | Lama (menit) kunci area koreksi presensi setelah admin memasukkan
+    | password akunnya. Setelah habis, admin harus membuka ulang.
+    |
+    */
+
+    'koreksi_menit' => (int) env('PRESENSI_KOREKSI_MENIT', 20),
+
 ];
