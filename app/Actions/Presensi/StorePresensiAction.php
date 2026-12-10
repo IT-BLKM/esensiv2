@@ -101,6 +101,34 @@ class StorePresensiAction
                     ->first();
 
                 /*
+                 * Shift malam: absen pulang dilakukan setelah tengah malam,
+                 * padahal barisnya tercatat pada tanggal masuk. Bila hari ini
+                 * belum ada baris, cari baris kemarin yang masih terbuka dan
+                 * shift-nya melewati tengah malam.
+                 */
+                if ($presensi === null && $jenis === 'keluar') {
+                    $kandidat = Presensi::query()
+                        ->with('jamKerja')
+                        ->where('id_pegawai', $pegawai->id)
+                        ->where('tgl_presensi', $sekarang->subDay()->toDateString())
+                        ->whereNull('jam_keluar')
+                        ->lockForUpdate()
+                        ->first();
+
+                    $masukKandidat = $kandidat->shift_jam_masuk ?? $kandidat->jamKerja?->jam_masuk;
+                    $pulangKandidat = $kandidat->shift_jam_pulang ?? $kandidat->jamKerja?->jam_pulang;
+
+                    if (
+                        $kandidat !== null
+                        && $masukKandidat !== null
+                        && $pulangKandidat !== null
+                        && $pulangKandidat <= $masukKandidat
+                    ) {
+                        $presensi = $kandidat;
+                    }
+                }
+
+                /*
                  * Shift pulang mengikuti shift yang tercatat saat masuk, bukan
                  * jadwal efektif hari ini (bisa berubah bila admin mengubah
                  * rolling WFH di tengah hari). Shift masuk memakai jadwal efektif.

@@ -32,6 +32,7 @@ class HitungBatasAkhirPulangAction
 
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
+        private readonly TentukanWaktuShiftAction $waktuShift,
     ) {}
 
     /**
@@ -48,9 +49,13 @@ class HitungBatasAkhirPulangAction
         }
 
         $menitTerlambat = ($this->hitungMenitTerlambat)($presensi);
-        $jamPulang = $presensi->shift_jam_pulang ?? $shift->jam_pulang;
+        $jamPulang = $this->waktuShift->pulang($presensi, CarbonImmutable::parse((string) $presensi->tgl_presensi));
 
-        return $this->waktu((string) $presensi->tgl_presensi, (string) $jamPulang)
+        if ($jamPulang === null) {
+            return null;
+        }
+
+        return $jamPulang
             ->addMinutes($menitTerlambat)
             ->addMinutes(self::TOLERANSI_AKHIR_MENIT);
     }
@@ -80,9 +85,9 @@ class HitungBatasAkhirPulangAction
             return $this->sekarang()->startOfMinute()->gt($batas->startOfMinute());
         }
 
-        return $this->waktu((string) $presensi->tgl_presensi, (string) $presensi->jam_keluar)
-            ->startOfMinute()
-            ->gt($batas->startOfMinute());
+        $keluar = $this->waktuShift->keluar($presensi, CarbonImmutable::parse((string) $presensi->tgl_presensi));
+
+        return $keluar !== null && $keluar->startOfMinute()->gt($batas->startOfMinute());
     }
 
     /**
@@ -92,9 +97,8 @@ class HitungBatasAkhirPulangAction
     private function shiftDinilai(Presensi $presensi, ?JamKerja $shift): ?JamKerja
     {
         $shift ??= $presensi->jamKerja;
-        $jamPulang = $presensi->shift_jam_pulang ?? $shift?->jam_pulang;
 
-        if (! $shift instanceof JamKerja || $jamPulang === null || $jamPulang === '') {
+        if (! $shift instanceof JamKerja || $this->waktuShift->jamPulang($presensi) === null) {
             return null;
         }
 
@@ -113,11 +117,6 @@ class HitungBatasAkhirPulangAction
         }
 
         return $shift;
-    }
-
-    private function waktu(string $tanggal, string $jam): CarbonImmutable
-    {
-        return CarbonImmutable::parse("{$tanggal} {$jam}", (string) config('presensi.zona_waktu', 'Asia/Jakarta'));
     }
 
     private function sekarang(): CarbonImmutable

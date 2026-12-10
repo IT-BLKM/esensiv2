@@ -122,6 +122,31 @@ it('stores the masuk row and a private photo when inside the radius', function (
     Storage::disk('local')->assertExists($presensi->foto_masuk);
 });
 
+it('records checkout after midnight for a night shift', function () {
+    [$user, $pegawai] = akunStorePresensi();
+
+    $shift = JamKerja::factory()->create([
+        'kode' => 'JMLM',
+        'nama' => 'Shift Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:00:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+    jadwalkanStorePresensi($pegawai, $shift, 'Rabu');
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 22:05:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-26 06:05:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $presensi = Presensi::query()->sole();
+
+    expect($presensi->tgl_presensi)->toBe('2026-11-25')
+        ->and($presensi->jam_keluar)->toBe('06:05:00');
+});
+
 it('rejects a location outside the radius without creating a row or file', function () {
     [$user, $pegawai] = akunStorePresensi();
     jadwalkanStorePresensi($pegawai, shiftStorePresensi());
