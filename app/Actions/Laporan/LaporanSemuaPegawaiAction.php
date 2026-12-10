@@ -60,6 +60,7 @@ class LaporanSemuaPegawaiAction
         $hariLibur = array_fill_keys(HariLibur::dalamRentang($awal, $akhir), true);
 
         $pegawai = Pegawai::query()
+            ->aktif()
             ->with(['konfigurasiJamKerja:id_pegawai,hari,id_jam_kerja'])
             ->orderBy('nama')
             ->get(['id', 'nip', 'nama']);

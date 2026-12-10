@@ -236,6 +236,7 @@ class RekapKehadiranAction
             ->groupBy('id_pegawai');
 
         $pegawai = Pegawai::query()
+            ->aktif()
             ->with('departemen:id,kode,nama')
             ->orderBy('nama')
             ->get(['id', 'nip', 'nama', 'id_dept']);

@@ -134,6 +134,27 @@
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
+                    <div>
+                        <label for="kelompok_kedua" class="block text-sm font-medium text-gray-700">Kelompok WFH kedua (opsional)</label>
+                        <select
+                            id="kelompok_kedua"
+                            name="kelompok_kedua"
+                            @class([
+                                'mt-1 block w-full rounded-md border px-3 py-2 text-sm text-gray-900 shadow-xs focus:ring-2 focus:outline-none',
+                                'border-red-500 focus:border-red-600 focus:ring-red-500/30' => $errors->has('kelompok_kedua'),
+                                'border-gray-300 focus:border-brand-600 focus:ring-brand-600/30' => ! $errors->has('kelompok_kedua'),
+                            ])
+                            @if ($errors->has('kelompok_kedua')) aria-invalid="true" @endif
+                        >
+                            <option value="">Tidak ada</option>
+                            <option value="A" @selected(old('kelompok_kedua') === 'A')>Kelompok A</option>
+                            <option value="B" @selected(old('kelompok_kedua') === 'B')>Kelompok B</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-600">Isi bila pegawai ikut dua kelompok (selalu WFH).</p>
+                        @error('kelompok_kedua')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -154,6 +175,20 @@
                         @enderror
                     </div>
                 </div>
+
+                <div class="flex items-center gap-2">
+                    <input type="hidden" name="aktif" value="0">
+                    <input
+                        id="aktif"
+                        name="aktif"
+                        type="checkbox"
+                        value="1"
+                        @checked((string) old('aktif', '1') === '1')
+                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                    >
+                    <label for="aktif" class="text-sm font-medium text-gray-700">Pegawai aktif</label>
+                </div>
+                <p class="text-xs text-gray-600">Pegawai tidak aktif tetap menyimpan riwayat, tetapi tidak masuk rekap dan laporan.</p>
 
                 <div>
                     <label for="foto" class="block text-sm font-medium text-gray-700">Foto profil</label>

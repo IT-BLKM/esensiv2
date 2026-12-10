@@ -38,9 +38,15 @@ class KonfigurasiJamKerjaController extends Controller
             'wfh' => $ambilPengaturanWfh(),
             'daftarPegawai' => $daftarPegawai,
             'rekapKelompok' => [
-                'A' => $daftarPegawai->where('kelompok', 'A')->count(),
-                'B' => $daftarPegawai->where('kelompok', 'B')->count(),
-                'kosong' => $daftarPegawai->whereNull('kelompok')->count(),
+                'A' => $daftarPegawai->filter(
+                    fn ($pegawai): bool => in_array('A', [$pegawai->kelompok, $pegawai->kelompok_kedua], true),
+                )->count(),
+                'B' => $daftarPegawai->filter(
+                    fn ($pegawai): bool => in_array('B', [$pegawai->kelompok, $pegawai->kelompok_kedua], true),
+                )->count(),
+                'kosong' => $daftarPegawai->filter(
+                    fn ($pegawai): bool => $pegawai->kelompok === null && $pegawai->kelompok_kedua === null,
+                )->count(),
             ],
         ]);
     }
@@ -86,6 +92,7 @@ class KonfigurasiJamKerjaController extends Controller
         $label = match ($data['kelompok']) {
             'A' => 'Kelompok A',
             'B' => 'Kelompok B',
+            'AB' => 'Kelompok A + B',
             default => 'kosongkan kelompoknya',
         };
 

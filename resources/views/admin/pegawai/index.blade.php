@@ -60,7 +60,14 @@
                     @forelse ($pegawai as $item)
                         <tr>
                             <x-table.td>{{ $item->nip }}</x-table.td>
-                            <x-table.td>{{ $item->nama }}</x-table.td>
+                            <x-table.td>
+                                <div class="flex flex-wrap items-center gap-1">
+                                    {{ $item->nama }}
+                                    @unless ($item->aktif)
+                                        <x-badge variant="neutral">Tidak aktif</x-badge>
+                                    @endunless
+                                </div>
+                            </x-table.td>
                             <x-table.td>{{ $item->jabatan }}</x-table.td>
                             <x-table.td>
                                 @if ($item->tmt)
@@ -71,10 +78,11 @@
                                 @endif
                             </x-table.td>
                             <x-table.td>
-                                @if ($item->kelompok)
+                                @if ($item->kelompok || $item->kelompok_kedua)
+                                    @php($kelompokPegawai = array_filter([$item->kelompok, $item->kelompok_kedua]))
                                     <div class="flex flex-wrap items-center gap-1">
-                                        <x-badge variant="brand">Kelompok {{ $item->kelompok }}</x-badge>
-                                        @if (($kelompokWfhMingguIni ?? null) === $item->kelompok)
+                                        <x-badge variant="brand">Kelompok {{ implode(' + ', $kelompokPegawai) }}</x-badge>
+                                        @if (($kelompokWfhMingguIni ?? null) !== null && in_array($kelompokWfhMingguIni, $kelompokPegawai, true))
                                             <x-badge variant="info">WFH minggu ini</x-badge>
                                         @endif
                                     </div>

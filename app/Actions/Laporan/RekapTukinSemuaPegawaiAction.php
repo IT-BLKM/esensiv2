@@ -36,6 +36,7 @@ class RekapTukinSemuaPegawaiAction
         Gate::forUser($user)->authorize('viewAny', Pegawai::class);
 
         $pegawai = Pegawai::query()
+            ->aktif()
             ->with('departemen:id,nama')
             ->orderBy('nama')
             ->get(['id', 'nip', 'nama', 'jabatan', 'id_dept', 'created_at']);

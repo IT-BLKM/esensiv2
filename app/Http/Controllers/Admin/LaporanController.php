@@ -50,7 +50,7 @@ class LaporanController extends Controller
                     ->translatedFormat('F Y'),
             'baris' => $hasil['baris'] ?? [],
             'ringkasan' => $hasil['ringkasan'] ?? null,
-            'daftarPegawai' => Pegawai::query()->orderBy('nama')->get(['id', 'nip', 'nama']),
+            'daftarPegawai' => Pegawai::query()->aktif()->orderBy('nama')->get(['id', 'nip', 'nama']),
             'pilihanBulan' => $this->pilihanBulan(),
             'pilihanTahun' => $this->pilihanTahun($sekarang->year, $tahun),
         ]);

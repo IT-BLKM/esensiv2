@@ -149,3 +149,16 @@ it('uses the effective shift when listing working days for approval', function (
     expect(array_column($daftarA, 'id_jam_kerja'))->each->toBe($shift['JWFH']->id)
         ->and(array_column($daftarB, 'id_jam_kerja'))->each->toBe($shift['JK02']->id);
 });
+
+it('keeps a pegawai in two groups on WFH every week', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $pegawai = Pegawai::factory()->create(['kelompok' => 'A', 'kelompok_kedua' => 'B']);
+    jadwalkanHariKerja($pegawai, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+
+    expect($resolver($pegawai, CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta'))?->kode)->toBe('JWFH')
+        ->and($resolver($pegawai, CarbonImmutable::parse('2026-12-16', 'Asia/Jakarta'))?->kode)->toBe('JWFH');
+});

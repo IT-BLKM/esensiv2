@@ -13,7 +13,7 @@ class UpdatePegawaiAction
      * Perbarui pegawai, sinkronkan nama/email user, dan ganti foto bila diunggah.
      * Password tidak pernah disentuh oleh update biasa.
      *
-     * @param  array{nip: string, email: string, nama: string, jabatan: string, tmt?: string|null, kelompok?: string|null, id_dept: int, no_hp: string, foto?: UploadedFile|null}  $data
+     * @param  array{nip: string, email: string, nama: string, jabatan: string, tmt?: string|null, kelompok?: string|null, kelompok_kedua?: string|null, aktif?: bool|int|string|null, id_dept: int, no_hp: string, foto?: UploadedFile|null}  $data
      */
     public function __invoke(Pegawai $pegawai, array $data): Pegawai
     {

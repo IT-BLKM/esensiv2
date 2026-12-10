@@ -60,6 +60,7 @@ class CariMonitoringKehadiranAction
                 'pengajuan.cuti',
             ])
             ->where('tgl_presensi', $tanggal)
+            ->whereRelation('pegawai', 'aktif', true)
             ->when(
                 $idDept !== null,
                 fn ($query) => $query->whereHas(

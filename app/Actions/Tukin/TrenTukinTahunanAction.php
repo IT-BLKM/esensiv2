@@ -39,7 +39,7 @@ class TrenTukinTahunanAction
     {
         Gate::forUser($user)->authorize('viewAny', Pegawai::class);
 
-        $pegawai = Pegawai::query()->get(['id', 'jabatan', 'created_at']);
+        $pegawai = Pegawai::query()->aktif()->get(['id', 'jabatan', 'created_at']);
         $nominal = TukinNominal::query()->pluck('nominal', 'jabatan');
         $presensi = Presensi::query()
             ->with(['jamKerja', 'pengajuan', 'penggantianKeterlambatan'])

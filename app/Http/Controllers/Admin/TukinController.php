@@ -89,7 +89,7 @@ class TukinController extends Controller
             'tahun' => $tahun,
             'periode' => $periode,
             'terkunci' => $periode !== null && $periode->terkunci,
-            'daftarPegawai' => Pegawai::query()->orderBy('nama')->get(['id', 'nip', 'nama']),
+            'daftarPegawai' => Pegawai::query()->aktif()->orderBy('nama')->get(['id', 'nip', 'nama']),
             'pilihanBulan' => $this->pilihanBulan(),
             'pilihanTahun' => $this->pilihanTahun($sekarang->year, $tahun),
         ]);
