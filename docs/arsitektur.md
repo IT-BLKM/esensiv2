@@ -119,6 +119,8 @@ Aturan penting:
 - Foto disimpan di disk privat (`storage/app/private/...`) dan hanya disajikan lewat
   route ter-auth `PresensiFotoController`.
 - Keterlambatan dibandingkan dengan `jam_masuk` shift hari itu, bukan jam hardcode.
+- Semua konversi durasi ke menit membuang detik: `07:30:56` masih `07:30`
+  (tidak terlambat) dan `08:01:00` baru masuk menit ke-31.
 - Zona waktu tanggal absensi = `config('presensi.zona_waktu')` (Asia/Jakarta), sementara
   aplikasi berjalan UTC.
 

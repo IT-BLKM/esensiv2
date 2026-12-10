@@ -75,10 +75,13 @@ class HitungBatasAkhirPulangAction
         }
 
         if ($presensi->jam_keluar === null) {
-            return $this->sekarang()->gt($batas);
+            // Detik dibuang agar 17:00:30 masih dianggap 17:00.
+            return $this->sekarang()->startOfMinute()->gt($batas->startOfMinute());
         }
 
-        return $this->waktu((string) $presensi->tgl_presensi, (string) $presensi->jam_keluar)->gt($batas);
+        return $this->waktu((string) $presensi->tgl_presensi, (string) $presensi->jam_keluar)
+            ->startOfMinute()
+            ->gt($batas->startOfMinute());
     }
 
     /**

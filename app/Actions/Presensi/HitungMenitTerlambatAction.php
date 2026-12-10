@@ -53,11 +53,11 @@ class HitungMenitTerlambatAction
         }
 
         /*
-         * Menit penuh menentukan tingkat TL: 08:00:59 masih 30 menit (TL1),
-         * 08:01:00 baru 31 menit (TL2). Keterlambatan di bawah satu menit
-         * tetap dihitung satu menit agar tidak hilang dari rekap.
+         * Detik dibuang, bukan dibulatkan: 07:30:56 masih dianggap 07:30
+         * (tidak terlambat), 08:00:59 masih 30 menit (TL1), dan 08:01:00
+         * baru 31 menit (TL2).
          */
-        return max(1, intdiv($selisihDetik, 60));
+        return intdiv($selisihDetik, 60);
     }
 
     /**

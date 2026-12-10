@@ -162,17 +162,17 @@ it('treats hadir rows without a shift or check-in time as on time', function () 
         ->and($bulan['totalMenitTerlambat'])->toBe(0);
 });
 
-it('rounds partial lateness up to a whole minute', function () {
+it('ignores partial lateness under a minute', function () {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftUntukRekap();
 
-    buatPresensiRekap($pegawai, '2026-11-04', 'hadir', $shift, '07:30:30');
+    buatPresensiRekap($pegawai, '2026-11-04', 'hadir', $shift, '07:30:56');
 
     $bulan = app(RekapKehadiranAction::class)($pegawai)['bulanIni'];
 
-    expect($bulan['terlambat'])->toBe(1)
-        ->and($bulan['totalMenitTerlambat'])->toBe(1)
-        ->and($bulan['totalMenitTerlambatTeks'])->toBe('1 menit');
+    expect($bulan['terlambat'])->toBe(0)
+        ->and($bulan['totalMenitTerlambat'])->toBe(0)
+        ->and($bulan['totalMenitTerlambatTeks'])->toBe('0 menit');
 });
 
 it('formats the yearly total in hours and minutes', function () {

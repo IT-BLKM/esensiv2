@@ -70,6 +70,7 @@ it('classifies lateness tiers at their boundaries', function (string $jamMasuk, 
         ->and($hasil['baris'][0]['menitTerlambat'])->toBe($menit);
 })->with([
     'tepat waktu' => ['07:30:00', null, 0.0, 0],
+    'telat 56 detik' => ['07:30:56', null, 0.0, 0],
     'telat 1 menit' => ['07:31:00', 'TL1', 1.0, 1],
     'telat 30 menit' => ['08:00:00', 'TL1', 1.0, 30],
     'telat 30 menit 59 detik' => ['08:00:59', 'TL1', 1.0, 30],
@@ -97,6 +98,7 @@ it('classifies early leave tiers at their boundaries', function (string $jamKelu
         ->and($hasil['baris'][0]['menitPulangCepat'])->toBe($menit);
 })->with([
     'tepat pulang' => ['16:00:00', null, 0.0, 0],
+    'pulang 30 detik cepat' => ['15:59:30', null, 0.0, 0],
     'pulang 1 menit cepat' => ['15:59:00', 'PSW1', 0.5, 1],
     'pulang 30 menit cepat' => ['15:30:00', 'PSW1', 0.5, 30],
     'pulang 31 menit cepat' => ['15:29:00', 'PSW2', 1.0, 31],
