@@ -18,7 +18,7 @@
 | 8 | Timestamps di tabel master | Konsistensi & audit |
 | 9 | `pengajuan` + **`mode_dl`** (`full`/`setengah`, NULL = full) | DL penuh membuat baris `dl` otomatis; DL setengah hanya absen masuk sekali tanpa check-out |
 | 10 | Tabel **`hari_libur`** | Hari libur nasional/cuti bersama tidak dihitung sebagai hari kerja |
-| 11 | Tabel **`pengaturan`** (key-value) | Admin dapat mengubah lokasi/radius kantor dari aplikasi; `config/presensi.php` tetap menjadi fallback |
+| 11 | Tabel **`pengaturan`** (key-value) + **`lokasi_kantor`** | Admin dapat mengubah banyak lokasi/radius kantor dari aplikasi; `config/presensi.php` tetap menjadi fallback |
 | 12 | Tabel **`penggantian_keterlambatan`** | Snapshot audit penggantian TL (target pulang, batas, menit, terpenuhi) |
 | 13 | Tabel TUKIN: **`tukin_nominal`, `tukin_periode`, `tukin_koreksi`, `tunjangan_tingkat`** | Rekap TUKIN: nominal per jabatan opsional, kunci periode payroll, koreksi ber-audit, aturan TL/PSW dapat diedit admin |
 | 14 | Tabel **`password_reset_log`** | Audit reset password pegawai oleh admin |
@@ -211,12 +211,22 @@ catatan          varchar(255) nullable
 created_at       datetime
 updated_at       datetime
 
-pengaturan (key-value; nilai menang atas config/.env)
+pengaturan (key-value)
 -----
 id               primary key
-kunci            varchar(255) UNIQUE   -- lokasi_latitude, lokasi_longitude, lokasi_radius,
-                                        -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan
+kunci            varchar(255) UNIQUE   -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan,
+                                        -- wfh_grup
 nilai            text nullable
+created_at       datetime
+updated_at       datetime
+
+lokasi_kantor (semua titik yang boleh dipakai absen)
+-----
+id               primary key
+nama             varchar(100)
+latitude         varchar(20)
+longitude        varchar(20)
+radius           integer unsigned   -- meter
 created_at       datetime
 updated_at       datetime
 

@@ -33,3 +33,5 @@ alasannya.
 | [0016](0016-snapshot-jam-shift.md) | Snapshot jam shift pada baris presensi | Diterima |
 | [0017](0017-shift-malam.md) | Shift malam lintas tengah malam | Diterima |
 | [0018](0018-pegawai-nonaktif-tidak-bisa-login.md) | Pegawai nonaktif tidak bisa login | Diterima |
+| [0019](0019-banyak-lokasi-kantor.md) | Banyak lokasi kantor untuk validasi absen | Diterima |
+| [0020](0020-satu-shift-per-hari.md) | Satu shift per hari per pegawai | Diterima (batasan domain) |

@@ -50,7 +50,7 @@ Isi `.env` produksi dengan nilai sebenarnya. Referensi lengkap tiap variabel ada
 | `SESSION_SECURE_COOKIE=true` | cookie hanya lewat HTTPS |
 | `HASH_DRIVER=argon2id_bcrypt`, `HASH_REHASH_ON_LOGIN=true` | lihat checklist rilis |
 | `PEGAWAI_DEFAULT_PASSWORD` | hanya dipakai saat membuat akun/reset; jangan jalankan `pegawai:set-password-default` setelah pegawai mengganti password |
-| `PRESENSI_LAT`, `PRESENSI_LONG`, `PRESENSI_RADIUS` | koordinat & radius kantor (meter) |
+| `PRESENSI_LAT`, `PRESENSI_LONG`, `PRESENSI_RADIUS` | koordinat & radius awal (meter); lokasi sebenarnya dikelola sebagai daftar di menu Konfigurasi |
 | `PRESENSI_ZONA_WAKTU=Asia/Jakarta` | dipakai scheduler cuti dan penilaian tanggal absen |
 | `PRESENSI_NAMA_KANTOR`, `PRESENSI_ALAMAT_KANTOR` | header laporan PDF/Excel |
 
