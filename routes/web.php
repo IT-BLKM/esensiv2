@@ -195,6 +195,8 @@ Route::middleware('auth')->group(function () {
             ->name('konfigurasi.wfh.update');
         Route::put('/konfigurasi/kelompok', [KonfigurasiJamKerjaController::class, 'updateKelompokMassal'])
             ->name('konfigurasi.kelompok.update');
+        Route::put('/konfigurasi/pola-wfh', [KonfigurasiJamKerjaController::class, 'updatePola'])
+            ->name('konfigurasi.pola-wfh.update');
         Route::get('/konfigurasi/{pegawai}/edit', [KonfigurasiJamKerjaController::class, 'edit'])
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])

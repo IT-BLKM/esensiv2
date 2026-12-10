@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -45,6 +46,14 @@ function koordinatLuarPresensi(): string
 function fotoPresensiUji(): string
 {
     return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+}
+
+function aturRollingWfhStore(string $minggu = '2026-11-23', string $acuan = 'A'): void
+{
+    Pengaturan::simpan('wfh_aktif', '1');
+    Pengaturan::simpan('wfh_minggu_acuan', $minggu);
+    Pengaturan::simpan('wfh_kelompok_acuan', $acuan);
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 }
 
 /**
@@ -181,14 +190,12 @@ it('accepts a location outside the radius for a WFH shift', function () {
 
 it('uses the rolling WFH shift and skips the radius for the scheduled group', function () {
     [$user, $pegawai] = akunStorePresensi();
-    $pegawai->update(['kelompok' => 'A']);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
     $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
     $wfh = JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'wfh' => true]);
     jadwalkanStorePresensi($pegawai, $kantor);
 
-    Pengaturan::simpan('wfh_aktif', '1');
-    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
-    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    aturRollingWfhStore();
 
     $this->actingAs($user)
         ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
@@ -200,7 +207,7 @@ it('uses the rolling WFH shift and skips the radius for the scheduled group', fu
 
 it('uses the shift recorded at check-in when checking out after a WFH setting change', function () {
     [$user, $pegawai] = akunStorePresensi();
-    $pegawai->update(['kelompok' => 'A']);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
     $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor', 'jam_pulang' => '17:00:00']);
     $wfh = JamKerja::factory()->create([
         'kode' => 'JWFH',
@@ -210,9 +217,7 @@ it('uses the shift recorded at check-in when checking out after a WFH setting ch
     ]);
     jadwalkanStorePresensi($pegawai, $kantor);
 
-    Pengaturan::simpan('wfh_aktif', '1');
-    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
-    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    aturRollingWfhStore();
 
     $this->actingAs($user)
         ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
@@ -235,13 +240,11 @@ it('uses the shift recorded at check-in when checking out after a WFH setting ch
 
 it('keeps the radius check for the group that is not WFH', function () {
     [$user, $pegawai] = akunStorePresensi();
-    $pegawai->update(['kelompok' => 'B']);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'B', 'mulai' => '2000-01-01']);
     $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
     jadwalkanStorePresensi($pegawai, $kantor);
 
-    Pengaturan::simpan('wfh_aktif', '1');
-    Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
-    Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    aturRollingWfhStore();
 
     $this->actingAs($user)
         ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))

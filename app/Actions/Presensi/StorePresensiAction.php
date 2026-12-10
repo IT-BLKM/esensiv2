@@ -115,12 +115,16 @@ class StorePresensiAction
                         ->lockForUpdate()
                         ->first();
 
-                    $masukKandidat = $kandidat->shift_jam_masuk ?? $kandidat->jamKerja?->jam_masuk;
-                    $pulangKandidat = $kandidat->shift_jam_pulang ?? $kandidat->jamKerja?->jam_pulang;
+                    $masukKandidat = null;
+                    $pulangKandidat = null;
+
+                    if ($kandidat !== null) {
+                        $masukKandidat = $kandidat->shift_jam_masuk ?? $kandidat->jamKerja?->jam_masuk;
+                        $pulangKandidat = $kandidat->shift_jam_pulang ?? $kandidat->jamKerja?->jam_pulang;
+                    }
 
                     if (
-                        $kandidat !== null
-                        && $masukKandidat !== null
+                        $masukKandidat !== null
                         && $pulangKandidat !== null
                         && $pulangKandidat <= $masukKandidat
                     ) {

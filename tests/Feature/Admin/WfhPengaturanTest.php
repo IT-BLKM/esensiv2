@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\Pengaturan;
 use App\Models\User;
+use App\Models\WfhHari;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
 uses(LazilyRefreshDatabase::class);
@@ -24,6 +27,7 @@ it('saves the rolling settings and normalizes the reference date to Monday', fun
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.wfh.update'), [
             'wfh_aktif' => '1',
+            'wfh_grup' => 'A,B',
             'wfh_minggu_acuan' => '2026-12-09',
             'wfh_kelompok_acuan' => 'B',
         ])
@@ -32,7 +36,8 @@ it('saves the rolling settings and normalizes the reference date to Monday', fun
 
     expect(Pengaturan::nilai('wfh_aktif'))->toBe('1')
         ->and(Pengaturan::nilai('wfh_minggu_acuan'))->toBe('2026-12-07')
-        ->and(Pengaturan::nilai('wfh_kelompok_acuan'))->toBe('B');
+        ->and(Pengaturan::nilai('wfh_kelompok_acuan'))->toBe('B')
+        ->and(Pengaturan::nilai('wfh_grup'))->toBe('A,B');
 });
 
 it('validates the rolling settings', function () {
@@ -43,7 +48,7 @@ it('validates the rolling settings', function () {
             'wfh_minggu_acuan' => 'bukan-tanggal',
             'wfh_kelompok_acuan' => 'C',
         ])
-        ->assertSessionHasErrors(['wfh_minggu_acuan', 'wfh_kelompok_acuan']);
+        ->assertSessionHasErrors(['wfh_minggu_acuan', 'wfh_kelompok_acuan', 'wfh_grup']);
 });
 
 it('shows the current WFH group on the configuration page', function () {
@@ -52,10 +57,25 @@ it('shows the current WFH group on the configuration page', function () {
     Pengaturan::simpan('wfh_aktif', '1');
     Pengaturan::simpan('wfh_minggu_acuan', '2026-12-07');
     Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 
     $this->actingAs($admin)
         ->get(route('admin.konfigurasi.index'))
         ->assertOk()
         ->assertSee('Rolling WFH kelompok A/B')
         ->assertSee('Simpan pengaturan WFH');
+});
+
+it('saves the WFH day pattern per group', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.pola-wfh.update'), [
+            'pola' => ['A' => ['Senin', 'Kamis']],
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    expect(WfhHari::query()->where('kelompok', 'A')->pluck('hari')->all())
+        ->toEqualCanonicalizing(['Senin', 'Kamis']);
 });

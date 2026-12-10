@@ -32,8 +32,6 @@ class Pegawai extends Model
         'nama',
         'jabatan',
         'tmt',
-        'kelompok',
-        'kelompok_kedua',
         'aktif',
         'foto',
         'no_hp',
@@ -107,6 +105,16 @@ class Pegawai extends Model
     public function departemen(): BelongsTo
     {
         return $this->belongsTo(Departemen::class, 'id_dept');
+    }
+
+    /**
+     * Keanggotaan rolling WFH (bisa lebih dari satu kelompok, ber-tanggal).
+     *
+     * @return HasMany<PegawaiWfhKelompok, $this>
+     */
+    public function kelompokWfh(): HasMany
+    {
+        return $this->hasMany(PegawaiWfhKelompok::class, 'id_pegawai');
     }
 
     public function pengajuan(): HasMany

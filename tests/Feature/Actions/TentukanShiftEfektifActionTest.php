@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Pengajuan\DaftarHariKerjaAction;
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -42,16 +43,22 @@ function jadwalkanHariKerja(Pegawai $pegawai, JamKerja $shift, array $hari = ['S
     }
 }
 
-function aktifkanRollingWfhUji(string $mingguAcuan = '2026-12-07', string $kelompokAcuan = 'A'): void
+function aktifkanRollingWfhUji(string $mingguAcuan = '2026-12-07', string $kelompokAcuan = 'A', ?string $grup = null): void
 {
     Pengaturan::simpan('wfh_aktif', '1');
     Pengaturan::simpan('wfh_minggu_acuan', $mingguAcuan);
     Pengaturan::simpan('wfh_kelompok_acuan', $kelompokAcuan);
+
+    if ($grup !== null) {
+        Pengaturan::simpan('wfh_grup', $grup);
+    }
+
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 }
 
 it('keeps the scheduled shift when rolling is not active', function () {
     $shift = shiftRollingUntukUji();
-    $pegawai = Pegawai::factory()->create(['kelompok' => 'A']);
+    $pegawai = Pegawai::factory()->withKelompokWfh('A')->create();
     jadwalkanHariKerja($pegawai, $shift['JK01']);
 
     $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta'));
@@ -63,8 +70,8 @@ it('puts the reference group on JWFH during the reference week', function () {
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'A');
 
-    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
-    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
     jadwalkanHariKerja($kelompokA, $shift['JK01']);
     jadwalkanHariKerja($kelompokB, $shift['JK01']);
 
@@ -79,8 +86,8 @@ it('swaps the WFH group on the following week', function () {
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'A');
 
-    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
-    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
     jadwalkanHariKerja($kelompokA, $shift['JK01']);
     jadwalkanHariKerja($kelompokB, $shift['JK01']);
 
@@ -95,8 +102,8 @@ it('returns to the reference group two weeks later and keeps parity before the r
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'B');
 
-    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
-    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
     jadwalkanHariKerja($kelompokA, $shift['JK01']);
     jadwalkanHariKerja($kelompokB, $shift['JK01']);
 
@@ -112,7 +119,7 @@ it('keeps the scheduled shift for a pegawai without a group', function () {
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji();
 
-    $pegawai = Pegawai::factory()->create(['kelompok' => null]);
+    $pegawai = Pegawai::factory()->create();
     jadwalkanHariKerja($pegawai, $shift['JK01']);
 
     $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta'));
@@ -124,7 +131,7 @@ it('does not override a shift that is excluded from rolling', function () {
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'A');
 
-    $pegawai = Pegawai::factory()->create(['kelompok' => 'A']);
+    $pegawai = Pegawai::factory()->withKelompokWfh('A')->create();
     jadwalkanHariKerja($pegawai, $shift['JK03'], ['Sabtu']);
 
     $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-12', 'Asia/Jakarta'));
@@ -136,8 +143,8 @@ it('uses the effective shift when listing working days for approval', function (
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'A');
 
-    $kelompokA = Pegawai::factory()->create(['kelompok' => 'A']);
-    $kelompokB = Pegawai::factory()->create(['kelompok' => 'B']);
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
     jadwalkanHariKerja($kelompokA, $shift['JK01']);
     jadwalkanHariKerja($kelompokB, $shift['JK01']);
 
@@ -154,7 +161,7 @@ it('keeps a pegawai in two groups on WFH every week', function () {
     $shift = shiftRollingUntukUji();
     aktifkanRollingWfhUji('2026-12-07', 'A');
 
-    $pegawai = Pegawai::factory()->create(['kelompok' => 'A', 'kelompok_kedua' => 'B']);
+    $pegawai = Pegawai::factory()->withKelompokWfh('A', 'B')->create();
     jadwalkanHariKerja($pegawai, $shift['JK01']);
 
     $resolver = app(TentukanShiftEfektifAction::class);

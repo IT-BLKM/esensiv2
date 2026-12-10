@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -233,7 +234,7 @@ it('shows replacement status for late rows', function () {
 
 it('labels a scheduled day without presensi using the effective WFH shift', function () {
     [$user, $pegawai] = akunHistoriPresensi();
-    $pegawai->update(['kelompok' => 'A']);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
     $kantor = shiftHistoriPresensi('JK02');
     $kantor->update(['nama' => 'Shift Kantor']);
     $wfh = shiftHistoriPresensi('JWFH');
@@ -248,6 +249,7 @@ it('labels a scheduled day without presensi using the effective WFH shift', func
     Pengaturan::simpan('wfh_aktif', '1');
     Pengaturan::simpan('wfh_minggu_acuan', '2026-11-16');
     Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 
     // 18 Nov 2026 = Rabu pada minggu acuan; kelompok A WFH, tanpa baris presensi.
     $this->actingAs($user)->get(route('histori.index', ['bulan' => 11, 'tahun' => 2026]))

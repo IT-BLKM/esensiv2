@@ -29,9 +29,7 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if (array_key_exists('kelompok', $this->all())) {
-            $this->merge(['kelompok' => (string) $this->input('kelompok')]);
-        }
+        $this->merge(['kelompok' => (array) $this->input('kelompok', [])]);
     }
 
     /**
@@ -42,7 +40,8 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
         return [
             'pegawai_ids' => ['required', 'array', 'min:1'],
             'pegawai_ids.*' => ['integer', 'exists:pegawai,id'],
-            'kelompok' => ['present', Rule::in([...TentukanShiftEfektifAction::KELOMPOK, 'AB', ''])],
+            'kelompok' => ['present', 'array'],
+            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->daftarGrup())],
         ];
     }
 
@@ -56,7 +55,7 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
             'pegawai_ids.min' => 'Pilih minimal satu pegawai yang akan dikelompokkan.',
             'pegawai_ids.*.exists' => 'Ada pegawai yang tidak ditemukan di daftar.',
             'kelompok.present' => 'Tujuan kelompok wajib dipilih.',
-            'kelompok.in' => 'Kelompok tujuan harus A, B, A + B, atau Kosongkan.',
+            'kelompok.*.in' => 'Ada kelompok tujuan yang tidak dikenal.',
         ];
     }
 }

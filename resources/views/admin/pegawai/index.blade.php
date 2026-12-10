@@ -78,8 +78,8 @@
                                 @endif
                             </x-table.td>
                             <x-table.td>
-                                @if ($item->kelompok || $item->kelompok_kedua)
-                                    @php($kelompokPegawai = array_filter([$item->kelompok, $item->kelompok_kedua]))
+                                @php($kelompokPegawai = $item->kelompokWfh->filter(fn ($baris): bool => $baris->sampai === null)->pluck('kelompok')->values()->all())
+                                @if ($kelompokPegawai !== [])
                                     <div class="flex flex-wrap items-center gap-1">
                                         <x-badge variant="brand">Kelompok {{ implode(' + ', $kelompokPegawai) }}</x-badge>
                                         @if (($kelompokWfhMingguIni ?? null) !== null && in_array($kelompokWfhMingguIni, $kelompokPegawai, true))

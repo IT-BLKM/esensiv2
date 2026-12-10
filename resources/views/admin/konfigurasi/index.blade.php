@@ -139,6 +139,23 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
+                        <label for="wfh_grup" class="block text-sm font-medium text-gray-700">Daftar kelompok (pisahkan koma)</label>
+                        <input
+                            id="wfh_grup"
+                            name="wfh_grup"
+                            type="text"
+                            required
+                            value="{{ old('wfh_grup', implode(',', $wfh['grup'])) }}"
+                            placeholder="A,B"
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                        <p class="mt-1 text-xs text-gray-500">Urutan menentukan giliran mingguan. Contoh: A,B,C.</p>
+                        @error('wfh_grup')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
                         <label for="wfh_minggu_acuan" class="block text-sm font-medium text-gray-700">Minggu acuan (tanggal Senin)</label>
                         <input
                             id="wfh_minggu_acuan"
@@ -153,7 +170,9 @@
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
+                </div>
 
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label for="wfh_kelompok_acuan" class="block text-sm font-medium text-gray-700">Kelompok WFH pada minggu acuan</label>
                         <select
@@ -161,7 +180,7 @@
                             name="wfh_kelompok_acuan"
                             class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
                         >
-                            @foreach (['A', 'B'] as $kelompok)
+                            @foreach ($wfh['grup'] as $kelompok)
                                 <option value="{{ $kelompok }}" @selected(old('wfh_kelompok_acuan', $wfh['kelompok_acuan']) === $kelompok)>
                                     Kelompok {{ $kelompok }}
                                 </option>
@@ -189,6 +208,58 @@
         </x-card>
 
         <x-card
+            title="Pola hari WFH"
+            subtitle="Pilih hari saat kelompok yang mendapat giliran benar-benar WFH. Tidak ada centang = semua hari kerja."
+        >
+            <form method="POST" action="{{ route('admin.konfigurasi.pola-wfh.update') }}" class="flex flex-col gap-4">
+                @csrf
+                @method('PUT')
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th class="px-2 py-1 text-left font-medium text-gray-700">Kelompok</th>
+                                @foreach ($daftarHari as $hari)
+                                    <th class="px-2 py-1 text-center font-medium text-gray-700">{{ $hari }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($wfh['grup'] as $kelompok)
+                                <tr class="border-t border-gray-100">
+                                    <td class="px-2 py-2 font-medium text-gray-900">{{ $kelompok }}</td>
+                                    @foreach ($daftarHari as $hari)
+                                        <td class="px-2 py-2 text-center">
+                                            <input
+                                                type="checkbox"
+                                                name="pola[{{ $kelompok }}][]"
+                                                value="{{ $hari }}"
+                                                @checked(in_array($hari, old("pola.{$kelompok}", $wfh['pola'][$kelompok] ?? []), true))
+                                                class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                            >
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @error('pola')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+                @error('pola.*')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
+                <div>
+                    <x-button type="submit" size="sm">Simpan pola hari</x-button>
+                </div>
+            </form>
+        </x-card>
+
+        <x-card
             title="Kelompok WFH pegawai"
             subtitle="Pindahkan banyak pegawai ke kelompok A/B atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
         >
@@ -197,9 +268,10 @@
                 @method('PUT')
 
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
-                    <span>Kelompok A: <span class="font-semibold text-gray-900">{{ $rekapKelompok['A'] }}</span></span>
-                    <span>Kelompok B: <span class="font-semibold text-gray-900">{{ $rekapKelompok['B'] }}</span></span>
-                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] }}</span></span>
+                    @foreach ($wfh['grup'] as $kelompok)
+                        <span>Kelompok {{ $kelompok }}: <span class="font-semibold text-gray-900">{{ $rekapKelompok[$kelompok] ?? 0 }}</span></span>
+                    @endforeach
+                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] ?? 0 }}</span></span>
                 </div>
 
                 @error('pegawai_ids')
@@ -232,10 +304,11 @@
                                 <span class="font-medium text-gray-900">{{ $pegawai->nama }}</span>
                                 <span class="text-xs text-gray-500"> · {{ $pegawai->nip }}</span>
                             </span>
-                            @if ($pegawai->kelompok || $pegawai->kelompok_kedua)
-                                <x-badge variant="brand">
-                                    Kelompok {{ implode(' + ', array_filter([$pegawai->kelompok, $pegawai->kelompok_kedua])) }}
-                                </x-badge>
+                            @php
+                                $kodePegawai = $anggotaKelompok[$pegawai->id] ?? [];
+                            @endphp
+                            @if ($kodePegawai !== [])
+                                <x-badge variant="brand">Kelompok {{ implode(' + ', $kodePegawai) }}</x-badge>
                             @else
                                 <span class="text-xs text-gray-400">Belum berkelompok</span>
                             @endif
@@ -246,20 +319,24 @@
                 </div>
 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <div class="flex-1">
-                        <label for="kelompok_tujuan" class="block text-sm font-medium text-gray-700">Tujuan kelompok</label>
-                        <select
-                            id="kelompok_tujuan"
-                            name="kelompok"
-                            required
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                            <option value="A" @selected(old('kelompok') === 'A')>Kelompok A</option>
-                            <option value="B" @selected(old('kelompok') === 'B')>Kelompok B</option>
-                            <option value="AB" @selected(old('kelompok') === 'AB')>Kelompok A + B (selalu WFH)</option>
-                            <option value="" @selected(old('kelompok') === '')>Kosongkan kelompok</option>
-                        </select>
-                    </div>
+                    <fieldset class="flex-1">
+                        <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">
+                            @foreach ($wfh['grup'] as $kelompok)
+                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                    <input
+                                        type="checkbox"
+                                        name="kelompok[]"
+                                        value="{{ $kelompok }}"
+                                        @checked(in_array($kelompok, old('kelompok', []), true))
+                                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                    >
+                                    {{ $kelompok }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500">Tidak memilih apa pun = lepaskan semua kelompok.</p>
+                    </fieldset>
                     <x-button type="submit" size="sm">Terapkan</x-button>
                 </div>
             </form>

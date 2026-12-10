@@ -139,13 +139,16 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
 - Master shift: `jam_kerja`. Penugasan per pegawai per hari: `konfigurasi_jam_kerja`
   (unik per `nip`/`id_pegawai` + `hari`).
 - Hari libur nasional: `hari_libur`; dipakai `DaftarHariKerjaAction` dan rekap.
-- **WFH bergilir** (`app/Actions/Wfh/`): admin mengaktifkan rolling, mengisi minggu
-  acuan, lalu menugaskan pegawai ke kelompok A/B. Pada minggu giliran, shift efektif
-  menjadi `JWFH`; di luar giliran `JK02` (kantor). Pegawai yang menempati **dua
-  kelompok** (`kelompok` + `kelompok_kedua`) selalu WFH. Shift yang sengaja diabaikan
-  (mis. `JK03`) tidak pernah ditimpa.
-- Konfigurasi disimpan di `pengaturan` (key-value), dibaca lewat
-  `AmbilPengaturanWfhAction` dan ditulis lewat `SimpanPengaturanWfhAction`.
+- **WFH bergilir** (`app/Actions/Wfh/`): daftar kelompok diatur admin (bebas, urutan
+  menentukan giliran), pegawai boleh berada di beberapa kelompok, dan tiap kelompok
+  punya pola hari WFH opsional. Pada minggu giliran, shift efektif menjadi `JWFH`
+  hanya pada hari yang masuk pola (kosong = semua hari kerja); hari lain `JK02`.
+  Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa.
+- **Riwayat berlaku**: keanggotaan kelompok disimpan ber-tanggal
+  (`pegawai_wfh_kelompok`) dan konfigurasi disimpan di `wfh_konfigurasi_histori`,
+  sehingga perubahan hari ini tidak mengubah laporan lampau.
+- Pengaturan dibaca lewat `AmbilPengaturanWfhAction` dan ditulis lewat
+  `SimpanPengaturanWfhAction` / `SimpanPolaWfhAction`.
 
 ---
 

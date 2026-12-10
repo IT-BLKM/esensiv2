@@ -1,6 +1,6 @@
 # ADR 0013: Pegawai bisa berada di dua kelompok WFH
 
-- **Status:** Diterima
+- **Status:** Digantikan oleh [ADR-0015](0015-wfh-fleksibel-dan-beriwayat.md)
 
 ## Konteks
 

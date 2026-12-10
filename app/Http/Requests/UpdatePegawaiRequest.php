@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Models\Pegawai;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -41,9 +42,9 @@ class UpdatePegawaiRequest extends FormRequest
                 'date_format:Y-m-d',
                 'before_or_equal:'.now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->toDateString(),
             ],
-            'kelompok' => ['nullable', 'string', Rule::in(['A', 'B'])],
-            'kelompok_kedua' => ['nullable', 'string', 'different:kelompok', Rule::in(['A', 'B'])],
             'aktif' => ['sometimes', 'boolean'],
+            'kelompok' => ['nullable', 'array'],
+            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->daftarGrup())],
             'id_dept' => ['required', 'integer', 'exists:departemen,id'],
             'no_hp' => ['required', 'string', 'max:15', 'regex:/^0\d{8,14}$/'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
@@ -74,9 +75,7 @@ class UpdatePegawaiRequest extends FormRequest
             'jabatan.max' => 'Jabatan maksimal 255 karakter.',
             'tmt.date_format' => 'Format TMT harus YYYY-MM-DD.',
             'tmt.before_or_equal' => 'TMT tidak boleh di masa depan.',
-            'kelompok.in' => 'Kelompok WFH harus A atau B.',
-            'kelompok_kedua.in' => 'Kelompok WFH kedua harus A atau B.',
-            'kelompok_kedua.different' => 'Kelompok kedua harus berbeda dari kelompok pertama.',
+            'kelompok.*.in' => 'Kelompok WFH tidak dikenal.',
             'id_dept.required' => 'Departemen wajib dipilih.',
             'id_dept.integer' => 'Departemen tidak valid.',
             'id_dept.exists' => 'Departemen tidak ditemukan.',

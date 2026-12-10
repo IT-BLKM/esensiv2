@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\Departemen;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
@@ -24,17 +25,30 @@ function dataPegawaiKelompok(Departemen $departemen, array $tambahan = []): arra
     ];
 }
 
+/**
+ * @return list<string>
+ */
+function kelompokSekarangPegawai(Pegawai $pegawai): array
+{
+    return $pegawai->kelompokWfh()
+        ->whereNull('sampai')
+        ->orderBy('kelompok')
+        ->pluck('kelompok')
+        ->values()
+        ->all();
+}
+
 it('stores and displays the WFH group of a new pegawai', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $departemen = Departemen::factory()->create();
 
     $this->actingAs($admin)
-        ->post(route('admin.pegawai.store'), dataPegawaiKelompok($departemen, ['kelompok' => 'A']))
+        ->post(route('admin.pegawai.store'), dataPegawaiKelompok($departemen, ['kelompok' => ['A']]))
         ->assertRedirect(route('admin.pegawai.index'));
 
     $pegawai = Pegawai::query()->where('nip', '199302032022099001')->sole();
 
-    expect($pegawai->kelompok)->toBe('A');
+    expect(kelompokSekarangPegawai($pegawai))->toBe(['A']);
 
     $this->actingAs($admin)
         ->get(route('admin.pegawai.index'))
@@ -42,13 +56,13 @@ it('stores and displays the WFH group of a new pegawai', function () {
         ->assertSee('Kelompok A');
 });
 
-it('rejects a group other than A or B', function () {
+it('rejects an unknown group', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $departemen = Departemen::factory()->create();
 
     $this->actingAs($admin)
-        ->post(route('admin.pegawai.store'), dataPegawaiKelompok($departemen, ['kelompok' => 'C']))
-        ->assertSessionHasErrors('kelompok');
+        ->post(route('admin.pegawai.store'), dataPegawaiKelompok($departemen, ['kelompok' => ['C']]))
+        ->assertSessionHasErrors('kelompok.0');
 
     expect(Pegawai::query()->count())->toBe(0);
 });
@@ -61,20 +75,20 @@ it('updates the WFH group and can clear it', function () {
         'user_id' => $user->id,
         'id_dept' => $departemen->id,
         'nip' => '199302032022099001',
-        'kelompok' => 'A',
     ]);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
 
     $this->actingAs($admin)
-        ->put(route('admin.pegawai.update', $pegawai), dataPegawaiKelompok($departemen, ['kelompok' => 'B']))
+        ->put(route('admin.pegawai.update', $pegawai), dataPegawaiKelompok($departemen, ['kelompok' => ['B']]))
         ->assertRedirect(route('admin.pegawai.index'));
 
-    expect($pegawai->fresh()->kelompok)->toBe('B');
+    expect(kelompokSekarangPegawai($pegawai->fresh()))->toBe(['B']);
 
     $this->actingAs($admin)
-        ->put(route('admin.pegawai.update', $pegawai), dataPegawaiKelompok($departemen, ['kelompok' => '']))
+        ->put(route('admin.pegawai.update', $pegawai), dataPegawaiKelompok($departemen, ['kelompok' => []]))
         ->assertRedirect(route('admin.pegawai.index'));
 
-    expect($pegawai->fresh()->kelompok)->toBeNull();
+    expect(kelompokSekarangPegawai($pegawai->fresh()))->toBe([]);
 });
 
 it('marks only the group on WFH this week in the pegawai list', function () {
@@ -87,18 +101,20 @@ it('marks only the group on WFH this week in the pegawai list', function () {
         'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
         'id_dept' => $departemen->id,
         'nama' => 'Pegawai Kelompok A',
-        'kelompok' => 'A',
     ]);
+    $pegawaiA->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+
     $pegawaiB = Pegawai::factory()->create([
         'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
         'id_dept' => $departemen->id,
         'nama' => 'Pegawai Kelompok B',
-        'kelompok' => 'B',
     ]);
+    $pegawaiB->kelompokWfh()->create(['kelompok' => 'B', 'mulai' => '2000-01-01']);
 
     Pengaturan::simpan('wfh_aktif', '1');
     Pengaturan::simpan('wfh_minggu_acuan', '2026-12-07');
     Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 
     $response = $this->actingAs($admin)->get(route('admin.pegawai.index'))->assertOk();
 
@@ -106,7 +122,4 @@ it('marks only the group on WFH this week in the pegawai list', function () {
 
     $response->assertSee('Pegawai Kelompok A')
         ->assertSee('Pegawai Kelompok B');
-
-    expect($pegawaiA->fresh()->kelompok)->toBe('A')
-        ->and($pegawaiB->fresh()->kelompok)->toBe('B');
 });

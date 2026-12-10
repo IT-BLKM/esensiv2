@@ -50,8 +50,8 @@ pengajuan cuti/sakit/dl dengan aturan PNS, serta monitoring dan laporan kehadira
 | Area | Isi |
 |---|---|
 | **Presensi** | Absen masuk/keluar dengan foto (webcam), **wajah wajib terdeteksi**, koordinat GPS otomatis, cek radius kantor di server, kamera & tombol absen terlihat tanpa scroll |
-| **Jadwal kerja** | Master shift + penugasan per hari per pegawai (Senin–Minggu) + **hari libur nasional** yang tidak dihitung hari kerja + **WFH bergilir** per kelompok pegawai (termasuk pegawai di dua kelompok sekaligus) |
-| **Status pegawai** | Tandai pegawai aktif/nonaktif; riwayat tetap tersimpan, tetapi pegawai nonaktif dikecualikan dari rekap, TUKIN, dan seluruh laporan |
+| **Jadwal kerja** | Master shift + penugasan per hari per pegawai (Senin–Minggu) + **hari libur nasional** yang tidak dihitung hari kerja + **WFH bergilir** dengan kelompok bebas (bisa lebih dari satu kelompok per pegawai) dan pola hari per kelompok |
+| **Status pegawai** | Tandai pegawai aktif/nonaktif; pegawai nonaktif tidak bisa login, sesinya dicabut, dan dikecualikan dari rekap, TUKIN, serta seluruh laporan |
 | **Cuti & pengajuan** | Tahunan, Bersalin, Alasan Penting, Besar, Sakit (termasuk rawat inap), Izin + DL; kuota tahunan + tabungan 2 tahun; hari libur tidak mengurangi kuota; pegawai dapat membatalkan pengajuan pending; approval dalam transaksi |
 | **Monitoring** | Kehadiran harian, peta koordinat, rekap keterlambatan bulanan/tahunan |
 | **Laporan** | Laporan bulanan per pegawai/semua pegawai, TL/PSW per hari, penanda `H!` untuk TL yang diganti, ekspor **PDF/Excel A4 portrait** dengan header Kemenkes |
