@@ -65,6 +65,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Batas Jam Terakhir Absen Pulang
+    |--------------------------------------------------------------------------
+    |
+    | Jam (HH:MM) paling akhir pegawai boleh absen pulang tanpa dinilai PSW4.
+    | Absen pulang setelah target pulang + 60 menit tetap diterima selama belum
+    | melewati batas ini (mis. untuk lembur). Kosong = hanya target + 60 menit.
+    | Admin dapat mengubahnya di halaman Konfigurasi; nilai di tabel
+    | `pengaturan` menang atas config ini.
+    |
+    */
+
+    'batas_akhir_pulang' => (string) env('PRESENSI_BATAS_AKHIR_PULANG', ''),
+
+    /*
+    |--------------------------------------------------------------------------
     | Identitas Kantor untuk Laporan
     |--------------------------------------------------------------------------
     |

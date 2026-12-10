@@ -127,7 +127,7 @@
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($riwayat as $log)
                         <tr>
-                            <x-table.td>{{ $log->created_at?->format('d-m-Y H:i') ?? '—' }}</x-table.td>
+                            <x-table.td>{{ $log->created_at?->timezone(config('presensi.zona_waktu', 'Asia/Jakarta'))->format('d-m-Y H:i T') ?? '—' }}</x-table.td>
                             <x-table.td>{{ $log->admin_nama }}</x-table.td>
                             <x-table.td>{{ ucfirst($log->aksi) }}</x-table.td>
                             <x-table.td>{{ $log->data_lama['tgl_presensi'] ?? $log->data_baru['tgl_presensi'] ?? '—' }}</x-table.td>

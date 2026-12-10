@@ -6,6 +6,7 @@ use App\Models\Pegawai;
 use App\Models\Presensi;
 use App\Models\PresensiKoreksiLog;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
 uses(LazilyRefreshDatabase::class);
@@ -121,6 +122,30 @@ it('adds a presensi and records the audit log', function () {
         ->and($log->admin_nama)->toBe($admin->nama)
         ->and($log->data_lama)->toBeNull()
         ->and($log->data_baru['tgl_presensi'])->toBe('2026-12-08');
+});
+
+it('shows the correction history time in the office time zone', function () {
+    $admin = User::factory()->admin()->create();
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftKoreksi();
+
+    // 03:00 UTC = 10:00 WIB.
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 03:00:00', 'UTC'));
+
+    $this->actingAs($admin)
+        ->withSession(sesiKoreksi())
+        ->post(route('admin.presensi-koreksi.store'), [
+            'id_pegawai' => $pegawai->id,
+            'id_jam_kerja' => $shift->id,
+            'tgl_presensi' => '2026-12-08',
+            'jam_masuk' => '07:30',
+            'jam_keluar' => '16:30',
+            'status' => 'hadir',
+        ]);
+
+    $this->get(route('admin.presensi-koreksi.index'))
+        ->assertOk()
+        ->assertSee('10-12-2026 10:00 WIB');
 });
 
 it('rejects a duplicate presensi for the same pegawai and date', function () {

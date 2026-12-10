@@ -389,6 +389,20 @@ it('exposes the late checkout limit for the PSW4 confirmation', function () {
         ->assertSee('data-batas-awal-pulang="17:00"', false);
 });
 
+it('uses the admin last checkout time for the PSW4 confirmation', function () {
+    Pengaturan::simpan('batas_akhir_pulang', '21:00');
+
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, ['id_jam_kerja' => $shift->id, 'jam_masuk' => '07:30:00']);
+
+    // Batas admin (21:00) lebih lambat dari batas bawaan (17:00).
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('data-batas-awal-pulang="21:00"', false);
+});
+
 it('warns when checking in after akhir_masuk', function () {
     [$user, $pegawai] = akunHalamanPresensi();
     jadwalkanHalamanPresensi($pegawai, shiftHalamanPresensi());

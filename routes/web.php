@@ -191,6 +191,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/konfigurasi', [KonfigurasiJamKerjaController::class, 'index'])->name('konfigurasi.index');
         Route::put('/konfigurasi/lokasi/{lokasiKantor}', [KonfigurasiJamKerjaController::class, 'updateLokasi'])
             ->name('konfigurasi.lokasi.update');
+        Route::put('/konfigurasi/batas-akhir-pulang', [KonfigurasiJamKerjaController::class, 'updateBatasAkhirPulang'])
+            ->name('konfigurasi.batas-akhir-pulang.update');
         Route::post('/konfigurasi/lokasi', [KonfigurasiJamKerjaController::class, 'storeLokasi'])
             ->name('konfigurasi.lokasi.store');
         Route::delete('/konfigurasi/lokasi/{lokasiKantor}', [KonfigurasiJamKerjaController::class, 'destroyLokasi'])

@@ -6,6 +6,7 @@ use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
+use App\Models\Pengaturan;
 use App\Models\Presensi;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -194,6 +195,55 @@ it('keeps a check out inside the late limit clean', function () {
     expect($hasil['baris'][0]['levelPsw'])->toBeNull()
         ->and($hasil['baris'][0]['persenPsw'])->toBe(0.0)
         ->and($hasil['baris'][0]['menitPulangCepat'])->toBe(0);
+});
+
+it('accepts a late check out until the configured last checkout time', function () {
+    Pengaturan::simpan('batas_akhir_pulang', '21:00');
+
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+
+    // Target pulang 16:00: batas bawaan 17:00, batas admin 21:00.
+    presensiTunjangan($pegawai, $shift, '2026-11-10', '07:30:00', '20:59:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-11', '07:30:00', '21:00:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-12', '07:30:00', '21:01:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-10'),
+        CarbonImmutable::parse('2026-11-12'),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][1]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][2]['levelPsw'])->toBe('PSW4');
+});
+
+it('anchors the configured checkout limit to the shift check-out date', function () {
+    Pengaturan::simpan('batas_akhir_pulang', '08:00');
+
+    $pegawai = Pegawai::factory()->create();
+    $shift = JamKerja::factory()->create([
+        'kode' => 'JKM',
+        'nama' => 'Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:59:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+
+    // Shift malam pulang 06:00 H+1; batas admin 08:00 H+1 (bukan 08:00 hari presensi).
+    presensiTunjangan($pegawai, $shift, '2026-11-10', '22:00:00', '07:59:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-11', '22:00:00', '08:01:00');
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-10'),
+        CarbonImmutable::parse('2026-11-11'),
+    );
+
+    expect($hasil['baris'][0]['levelPsw'])->toBeNull()
+        ->and($hasil['baris'][1]['levelPsw'])->toBe('PSW4');
 });
 
 it('extends the late limit by the lateness', function () {

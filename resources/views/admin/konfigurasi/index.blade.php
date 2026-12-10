@@ -187,6 +187,41 @@
         </x-card>
 
         <x-card
+            title="Batas jam terakhir absen pulang"
+            subtitle="Absen pulang setelah target pulang + 60 menit tetap diterima selama belum melewati jam ini (mis. saat lembur). Kosongkan untuk memakai aturan bawaan target + 60 menit."
+        >
+            <form
+                method="POST"
+                action="{{ route('admin.konfigurasi.batas-akhir-pulang.update') }}"
+                class="flex flex-col gap-4 sm:flex-row sm:items-end"
+            >
+                @csrf
+                @method('PUT')
+
+                <div class="w-full sm:w-48">
+                    <label for="batas_akhir_pulang" class="block text-sm font-medium text-gray-700">Jam terakhir</label>
+                    <input
+                        id="batas_akhir_pulang"
+                        name="batas_akhir_pulang"
+                        type="time"
+                        value="{{ old('batas_akhir_pulang', $batasAkhirPulang) }}"
+                        class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                    >
+                    @error('batas_akhir_pulang')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <x-button type="submit" size="sm">Simpan batas</x-button>
+            </form>
+
+            <p class="mt-3 text-xs text-gray-500">
+                Batas mengikuti tanggal jam pulang shift: shift malam yang pulang H+1 memakai jam ini pada H+1.
+                Nilai yang lebih awal dari target pulang + 60 menit diabaikan.
+            </p>
+        </x-card>
+
+        <x-card
             title="Rolling WFH kelompok A/B"
             subtitle="Kelompok yang sedang WFH memakai shift JWFH; kelompok lainnya memakai JK02. Hari tanpa shift tetap mengikuti jadwal per pegawai."
         >
