@@ -2,7 +2,6 @@
 
 namespace App\Actions\Wfh;
 
-use App\Models\Pengaturan;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -20,7 +19,9 @@ class AmbilPengaturanWfhAction
      *     aktif: bool,
      *     minggu_acuan: string,
      *     kelompok_acuan: string,
-     *     kelompok_minggu_ini: string|null
+     *     kelompok_minggu_ini: string|null,
+     *     grup: list<string>,
+     *     pola: array<string, list<string>>
      * }
      */
     public function __invoke(): array
@@ -33,6 +34,8 @@ class AmbilPengaturanWfhAction
                 ?? $sekarang->startOfWeek(CarbonInterface::MONDAY))->toDateString(),
             'kelompok_acuan' => $this->tentukanShift->kelompokAcuan(),
             'kelompok_minggu_ini' => $this->tentukanShift->kelompokWfh($sekarang),
+            'grup' => $this->tentukanShift->daftarGrup(),
+            'pola' => $this->tentukanShift->polaSaatIni(),
         ];
     }
 

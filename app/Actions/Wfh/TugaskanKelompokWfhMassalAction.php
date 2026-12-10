@@ -3,34 +3,58 @@
 namespace App\Actions\Wfh;
 
 use App\Models\Pegawai;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Tugaskan kelompok WFH untuk banyak pegawai sekaligus (#187).
  *
- * Dipanggil dari halaman Konfigurasi agar admin tidak perlu membuka halaman
- * edit pegawai satu per satu. Nilai 'AB' menempatkan pegawai di kedua
- * kelompok (selalu WFH), sedangkan '' mengosongkan keduanya.
+ * Keanggotaan disimpan ber-tanggal: baris lama ditutup kemarin, baris baru
+ * mulai hari ini. Dengan begitu laporan tanggal lampau tetap memakai
+ * kelompok yang berlaku saat itu.
  */
 class TugaskanKelompokWfhMassalAction
 {
     /**
      * @param  array<int, int|string>  $pegawaiIds
-     * @param  string  $kelompok  'A', 'B', 'AB', atau '' (kosongkan)
-     * @return int jumlah pegawai yang diperbarui
+     * @param  list<string>  $kelompok  kode kelompok; kosong = lepaskan semua
+     * @return int jumlah pegawai yang diproses
      */
-    public function __invoke(array $pegawaiIds, string $kelompok): int
+    public function __invoke(array $pegawaiIds, array $kelompok): int
     {
-        $nilai = match ($kelompok) {
-            'A', 'B' => ['kelompok' => $kelompok, 'kelompok_kedua' => null],
-            'AB' => ['kelompok' => 'A', 'kelompok_kedua' => 'B'],
-            default => ['kelompok' => null, 'kelompok_kedua' => null],
-        };
+        $zonaWaktu = (string) config('presensi.zona_waktu', 'Asia/Jakarta');
+        $hariIni = CarbonImmutable::now($zonaWaktu)->toDateString();
+        $kemarin = CarbonImmutable::parse($hariIni, $zonaWaktu)->subDay()->toDateString();
+        $kelompok = array_values(array_unique($kelompok));
 
-        return DB::transaction(
-            fn (): int => (int) Pegawai::query()
-                ->whereIn('id', $pegawaiIds)
-                ->update($nilai)
-        );
+        return DB::transaction(function () use ($pegawaiIds, $kelompok, $hariIni, $kemarin): int {
+            $jumlah = 0;
+
+            foreach (Pegawai::query()->whereIn('id', $pegawaiIds)->get(['id']) as $pegawai) {
+                // Tutup keanggotaan lama; penugasan yang dibuat hari ini dihapus
+                // dulu supaya penugasan ulang di hari yang sama tidak bertumpuk.
+                $pegawai->kelompokWfh()
+                    ->whereNull('sampai')
+                    ->where('mulai', '<', $hariIni)
+                    ->update(['sampai' => $kemarin]);
+
+                $pegawai->kelompokWfh()
+                    ->whereNull('sampai')
+                    ->where('mulai', '>=', $hariIni)
+                    ->delete();
+
+                foreach ($kelompok as $kode) {
+                    $pegawai->kelompokWfh()->create([
+                        'kelompok' => $kode,
+                        'mulai' => $hariIni,
+                        'sampai' => null,
+                    ]);
+                }
+
+                $jumlah++;
+            }
+
+            return $jumlah;
+        });
     }
 }

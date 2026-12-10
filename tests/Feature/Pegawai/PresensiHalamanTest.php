@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
@@ -80,7 +81,7 @@ function tombolAbsenNonaktif(string $html): bool
 
 it('shows the rolling WFH shift for the scheduled group', function () {
     [$user, $pegawai] = akunHalamanPresensi();
-    $pegawai->update(['kelompok' => 'A']);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
     $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
     JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'wfh' => true]);
     jadwalkanHalamanPresensi($pegawai, $kantor);
@@ -88,6 +89,7 @@ it('shows the rolling WFH shift for the scheduled group', function () {
     Pengaturan::simpan('wfh_aktif', '1');
     Pengaturan::simpan('wfh_minggu_acuan', '2026-11-23');
     Pengaturan::simpan('wfh_kelompok_acuan', 'A');
+    app(CatatHistoriWfhAction::class)(CarbonImmutable::parse('2000-01-01'));
 
     $this->actingAs($user)->get(route('presensi.index'))
         ->assertOk()

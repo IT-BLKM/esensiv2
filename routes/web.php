@@ -189,12 +189,18 @@ Route::middleware('auth')->group(function () {
         Route::get('/tunjangan', [TunjanganTingkatController::class, 'index'])->name('tunjangan.index');
         Route::put('/tunjangan', [TunjanganTingkatController::class, 'update'])->name('tunjangan.update');
         Route::get('/konfigurasi', [KonfigurasiJamKerjaController::class, 'index'])->name('konfigurasi.index');
-        Route::put('/konfigurasi/lokasi', [KonfigurasiJamKerjaController::class, 'updateLokasi'])
+        Route::put('/konfigurasi/lokasi/{lokasiKantor}', [KonfigurasiJamKerjaController::class, 'updateLokasi'])
             ->name('konfigurasi.lokasi.update');
+        Route::post('/konfigurasi/lokasi', [KonfigurasiJamKerjaController::class, 'storeLokasi'])
+            ->name('konfigurasi.lokasi.store');
+        Route::delete('/konfigurasi/lokasi/{lokasiKantor}', [KonfigurasiJamKerjaController::class, 'destroyLokasi'])
+            ->name('konfigurasi.lokasi.destroy');
         Route::put('/konfigurasi/wfh', [KonfigurasiJamKerjaController::class, 'updateWfh'])
             ->name('konfigurasi.wfh.update');
         Route::put('/konfigurasi/kelompok', [KonfigurasiJamKerjaController::class, 'updateKelompokMassal'])
             ->name('konfigurasi.kelompok.update');
+        Route::put('/konfigurasi/pola-wfh', [KonfigurasiJamKerjaController::class, 'updatePola'])
+            ->name('konfigurasi.pola-wfh.update');
         Route::get('/konfigurasi/{pegawai}/edit', [KonfigurasiJamKerjaController::class, 'edit'])
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])

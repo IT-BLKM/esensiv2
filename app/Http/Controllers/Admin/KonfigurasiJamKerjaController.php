@@ -4,17 +4,21 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\KonfigurasiJamKerja\UpdateKonfigurasiJamKerjaAction;
 use App\Actions\Pengaturan\AmbilLokasiKantorAction;
+use App\Actions\Pengaturan\HapusLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPengaturanWfhAction;
+use App\Actions\Wfh\SimpanPolaWfhAction;
 use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateKelompokWfhMassalRequest;
 use App\Http\Requests\UpdateKonfigurasiJamKerjaRequest;
 use App\Http\Requests\UpdateLokasiKantorRequest;
+use App\Http\Requests\UpdatePolaWfhRequest;
 use App\Http\Requests\UpdateWfhRequest;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
+use App\Models\LokasiKantor;
 use App\Models\Pegawai;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -28,39 +32,80 @@ class KonfigurasiJamKerjaController extends Controller
         $this->authorize('viewAny', KonfigurasiJamKerja::class);
 
         $daftarPegawai = Pegawai::query()
-            ->with('konfigurasiJamKerja.jamKerja')
+            ->with(['konfigurasiJamKerja.jamKerja', 'kelompokWfh'])
             ->orderBy('nama')
             ->get();
+
+        $wfh = $ambilPengaturanWfh();
+
+        // Kelompok yang berlaku sekarang (baris riwayat tanpa `sampai`).
+        $anggotaKelompok = $daftarPegawai->mapWithKeys(fn (Pegawai $pegawai): array => [
+            $pegawai->id => $pegawai->kelompokWfh
+                ->filter(fn ($baris): bool => $baris->sampai === null)
+                ->pluck('kelompok')
+                ->values()
+                ->all(),
+        ]);
+
+        $rekapKelompok = collect($wfh['grup'])->mapWithKeys(
+            fn (string $kode): array => [
+                $kode => $anggotaKelompok->filter(
+                    fn (array $kodePegawai): bool => in_array($kode, $kodePegawai, true),
+                )->count(),
+            ],
+        )->all();
+
+        $rekapKelompok['kosong'] = $anggotaKelompok->filter(
+            fn (array $kodePegawai): bool => $kodePegawai === [],
+        )->count();
 
         return view('admin.konfigurasi.index', [
             'daftarHari' => KonfigurasiJamKerja::HARI,
             'lokasi' => $ambilLokasi(),
-            'wfh' => $ambilPengaturanWfh(),
+            'wfh' => $wfh,
             'daftarPegawai' => $daftarPegawai,
-            'rekapKelompok' => [
-                'A' => $daftarPegawai->filter(
-                    fn ($pegawai): bool => in_array('A', [$pegawai->kelompok, $pegawai->kelompok_kedua], true),
-                )->count(),
-                'B' => $daftarPegawai->filter(
-                    fn ($pegawai): bool => in_array('B', [$pegawai->kelompok, $pegawai->kelompok_kedua], true),
-                )->count(),
-                'kosong' => $daftarPegawai->filter(
-                    fn ($pegawai): bool => $pegawai->kelompok === null && $pegawai->kelompok_kedua === null,
-                )->count(),
-            ],
+            'anggotaKelompok' => $anggotaKelompok,
+            'rekapKelompok' => $rekapKelompok,
         ]);
     }
 
     public function updateLokasi(
         UpdateLokasiKantorRequest $request,
+        LokasiKantor $lokasiKantor,
         SimpanLokasiKantorAction $simpan,
     ): RedirectResponse {
         $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
 
-        $simpan($request->validated());
+        $simpan($request->validated(), $lokasiKantor);
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', 'Lokasi dan radius kantor berhasil disimpan.');
+    }
+
+    public function storeLokasi(
+        UpdateLokasiKantorRequest $request,
+        SimpanLokasiKantorAction $simpan,
+    ): RedirectResponse {
+        $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
+
+        $lokasi = $simpan($request->validated());
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', "Lokasi {$lokasi->nama} berhasil ditambahkan.");
+    }
+
+    public function destroyLokasi(
+        LokasiKantor $lokasiKantor,
+        HapusLokasiKantorAction $hapus,
+    ): RedirectResponse {
+        $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
+
+        $berhasil = $hapus($lokasiKantor);
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with($berhasil ? 'success' : 'error', $berhasil
+                ? 'Lokasi kantor berhasil dihapus.'
+                : 'Lokasi terakhir tidak boleh dihapus.');
     }
 
     public function updateWfh(
@@ -88,16 +133,22 @@ class KonfigurasiJamKerjaController extends Controller
 
         $data = $request->validated();
         $jumlah = $tugaskan($data['pegawai_ids'], $data['kelompok']);
-
-        $label = match ($data['kelompok']) {
-            'A' => 'Kelompok A',
-            'B' => 'Kelompok B',
-            'AB' => 'Kelompok A + B',
-            default => 'kosongkan kelompoknya',
-        };
+        $label = $data['kelompok'] === [] ? 'melepas semua kelompoknya' : 'kelompok '.implode(' + ', $data['kelompok']);
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', "{$jumlah} pegawai berhasil dipindahkan ke {$label}.");
+    }
+
+    public function updatePola(
+        UpdatePolaWfhRequest $request,
+        SimpanPolaWfhAction $simpan,
+    ): RedirectResponse {
+        $this->authorize('update', KonfigurasiJamKerja::class);
+
+        $simpan($request->validated('pola', []));
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', 'Pola hari WFH berhasil disimpan.');
     }
 
     public function edit(Pegawai $pegawai): View

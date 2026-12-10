@@ -36,6 +36,23 @@ class PegawaiFactory extends Factory
     }
 
     /**
+     * Kelompok rolling WFH (bisa lebih dari satu). Berlaku mundur supaya
+     * test tanggal lampau tetap memakai kelompok ini.
+     */
+    public function withKelompokWfh(string ...$kelompok): static
+    {
+        return $this->afterCreating(function (Pegawai $pegawai) use ($kelompok): void {
+            foreach (array_unique($kelompok) as $kode) {
+                $pegawai->kelompokWfh()->create([
+                    'kelompok' => $kode,
+                    'mulai' => '2000-01-01',
+                    'sampai' => null,
+                ]);
+            }
+        });
+    }
+
+    /**
      * Pakai user hasil factory begitu tabel `user` tersedia; sebelum PR #54
      * di-merge cukup pakai id numerik karena FK belum aktif.
      */

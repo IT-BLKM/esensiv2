@@ -18,11 +18,11 @@
 | 8 | Timestamps di tabel master | Konsistensi & audit |
 | 9 | `pengajuan` + **`mode_dl`** (`full`/`setengah`, NULL = full) | DL penuh membuat baris `dl` otomatis; DL setengah hanya absen masuk sekali tanpa check-out |
 | 10 | Tabel **`hari_libur`** | Hari libur nasional/cuti bersama tidak dihitung sebagai hari kerja |
-| 11 | Tabel **`pengaturan`** (key-value) | Admin dapat mengubah lokasi/radius kantor dari aplikasi; `config/presensi.php` tetap menjadi fallback |
+| 11 | Tabel **`pengaturan`** (key-value) + **`lokasi_kantor`** | Admin dapat mengubah banyak lokasi/radius kantor dari aplikasi; `config/presensi.php` tetap menjadi fallback |
 | 12 | Tabel **`penggantian_keterlambatan`** | Snapshot audit penggantian TL (target pulang, batas, menit, terpenuhi) |
 | 13 | Tabel TUKIN: **`tukin_nominal`, `tukin_periode`, `tukin_koreksi`, `tunjangan_tingkat`** | Rekap TUKIN: nominal per jabatan opsional, kunci periode payroll, koreksi ber-audit, aturan TL/PSW dapat diedit admin |
 | 14 | Tabel **`password_reset_log`** | Audit reset password pegawai oleh admin |
-| 15 | `pegawai` + **`tmt`** (#175), **`kelompok`**, **`kelompok_kedua`** (#187), & **`aktif`** | Syarat masa kerja cuti besar; kelompok WFH bergilir (bisa dua kelompok); pegawai nonaktif dikecualikan dari laporan |
+| 15 | `pegawai` + **`tmt`** (#175) & **`aktif`**; tabel **`pegawai_wfh_kelompok`**, **`wfh_hari`**, **`wfh_konfigurasi_histori`** | Syarat masa kerja cuti besar; pegawai nonaktif dikecualikan dari laporan; kelompok WFH fleksibel dan ber-riwayat |
 | 16 | `jam_kerja` + **`wfh`**; `pengaturan` + kunci WFH (#160/#169) | Shift WFH boleh absen di luar radius; rolling mingguan diatur admin |
 | 17 | `pengajuan` + **`rawat_inap`** (#171/#173) & **`id_pengajuan_induk`** (#174) | Penanda rawat inap; jejak potongan C01 akibat C03 melebihi batas |
 | 18 | `saldo_cuti.ditangguhkan`, `pengajuan.ditangguhkan_pada/alasan_tangguh`, status **`ditangguhkan`** (#176); `user.role` + **`ketua`** (#177) | Penangguhan cuti tahunan dibawa penuh; ketua berhak memutus pengajuan |
@@ -52,13 +52,38 @@ nip              varchar(18) unique                 (business key & login NIP)
 nama             varchar(255)
 jabatan          varchar(255)
 tmt              date nullable                      -- tanggal mulai tugas; syarat cuti besar 5 tahun (#175)
-kelompok         char(1) nullable                   -- kelompok WFH bergilir 'A'/'B' (#187)
-kelompok_kedua   char(1) nullable                   -- kelompok WFH kedua; bila terisi pegawai selalu WFH
 aktif            boolean default true               -- pegawai nonaktif tetap menyimpan riwayat, tapi tidak masuk laporan
 foto             varchar(255) nullable
 no_hp            varchar(15)
 created_at       datetime
 updated_at       datetime
+
+pegawai_wfh_kelompok
+-----
+id               primary key
+id_pegawai       → pegawai.id (cascade)
+kelompok         varchar(10)                        -- kode kelompok bebas, bukan hanya A/B
+mulai            date                               -- berlaku sejak tanggal ini
+sampai           date nullable                      -- NULL = masih berlaku
+unique           (id_pegawai, kelompok, mulai)
+
+wfh_hari
+-----
+id               primary key
+kelompok         varchar(10)
+hari             varchar(10)                        -- Senin..Minggu
+unique           (kelompok, hari)                   -- tanpa baris = WFH semua hari kerja
+
+wfh_konfigurasi_histori
+-----
+id               primary key
+berlaku_mulai    date unique
+aktif            boolean
+minggu_acuan     date nullable
+kelompok_acuan   varchar(10) nullable
+grup             varchar(100)                       -- daftar kode dipisah koma (urutan giliran)
+pola             json nullable                      -- kelompok → daftar hari
+created_at       timestamp
 
 departemen
 -----
@@ -186,12 +211,22 @@ catatan          varchar(255) nullable
 created_at       datetime
 updated_at       datetime
 
-pengaturan (key-value; nilai menang atas config/.env)
+pengaturan (key-value)
 -----
 id               primary key
-kunci            varchar(255) UNIQUE   -- lokasi_latitude, lokasi_longitude, lokasi_radius,
-                                        -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan
+kunci            varchar(255) UNIQUE   -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan,
+                                        -- wfh_grup
 nilai            text nullable
+created_at       datetime
+updated_at       datetime
+
+lokasi_kantor (semua titik yang boleh dipakai absen)
+-----
+id               primary key
+nama             varchar(100)
+latitude         varchar(20)
+longitude        varchar(20)
+radius           integer unsigned   -- meter
 created_at       datetime
 updated_at       datetime
 
@@ -288,6 +323,6 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
 16. **TUKIN — kunci periode:** `tukin_periode` menyimpan status kunci per bulan. Saat terkunci, presensi baru, approval, dan pembatalan approval yang menyentuh bulan tersebut ditolak; koreksi TUKIN tetap diizinkan karena ber-audit. Admin dapat membuka kunci dari halaman TUKIN.
 17. **Keluaran TUKIN:** rekap semua pegawai, rincian per tanggal, rekap per departemen, tren 12 bulan, slip/berita acara per pegawai (PDF), serta ekspor PDF/Excel A4 portrait dengan header Kemenkes. Halaman TUKIN pegawai hanya menampilkan data milik sendiri.
 18. **Role Ketua (#177):** `user.role` bertambah nilai `ketua` — pegawai yang berhak **menyetujui/menolak** pengajuan semua pegawai. Ketua wajib tertaut ke baris `pegawai` (dijamin command `ketua:aktifkan {email}`; `PengajuanPolicy` menolak ketua tanpa pegawai). Route panel persetujuan memakai `role:admin,ketua` (dashboard + daftar/detail/lampiran/approve/reject), route master data tetap `role:admin`, dan halaman pegawai diperluas `role:pegawai,ketua`. Yang tetap khusus admin: buat pengajuan, batalkan persetujuan, dan penangguhan. `disetujui_oleh` menampilkan nama ketua di histori pengajuan.
-19. **WFH bergilir (#160/#169/#187):** `jam_kerja.wfh` menandai shift yang boleh absen di luar radius kantor. Bila `pengaturan.wfh_aktif = 1` dan `wfh_minggu_acuan` terisi, pegawai ber-`kelompok` A/B bergilir mingguan memakai shift `JWFH` atau `JK02` (kantor); shift yang diabaikan (mis. `JK03` akhir pekan) tidak ditimpa. `kelompok_kedua` opsional menempatkan pegawai di dua kelompok sekaligus sehingga selalu WFH. `wfh_kelompok_acuan` menentukan kelompok WFH pada minggu acuan. Semua pemakai jadwal (presensi, rekap, TUKIN) wajib lewat `TentukanShiftEfektifAction` agar konsisten. Admin dapat menetapkan kelompok secara massal di halaman Konfigurasi.
+19. **WFH bergilir:** `jam_kerja.wfh` menandai shift yang boleh absen di luar radius kantor. Daftar kelompok ada di `pengaturan.wfh_grup` (urutan = urutan giliran; bebas, bukan hanya A/B); keanggotaan pegawai disimpan ber-tanggal di `pegawai_wfh_kelompok` (satu pegawai boleh lebih dari dua kelompok); pola hari per kelompok di `wfh_hari` (tanpa baris = semua hari kerja). Bila `pengaturan.wfh_aktif = 1` dan `wfh_minggu_acuan` terisi, kelompok bergiliran mingguan memakai shift `JWFH` pada hari yang masuk polanya, atau `JK02` (kantor) di hari lain; shift yang diabaikan (mis. `JK03` akhir pekan) tidak ditimpa. `wfh_kelompok_acuan` menentukan kelompok WFH pada minggu acuan. Semua pemakai jadwal (presensi, rekap, TUKIN) wajib lewat `TentukanShiftEfektifAction` agar konsisten. Konfigurasi yang berlaku disimpan di `wfh_konfigurasi_histori`, sehingga perubahan pengaturan hari ini tidak mengubah laporan lampau.
 20. **Cuti sakit & izin (#171–#173):** C05 (Cuti Sakit) dan C06 (Izin) adalah master `cuti` yang dipakai pengajuan berjenis `cuti` dengan `id_cuti` C05/C06. `rawat_inap` hanya bermakna untuk C05. Jenis `sakit` (tanpa `id_cuti`) tetap ada untuk pengajuan sakit yang tidak memilih master cuti. Potongan TUKIN cuti sakit mengikuti aturan persentase per hari setelah batas yang berlaku.
 21. **Pegawai nonaktif:** `pegawai.aktif = false` menandai pegawai yang sudah tidak bertugas. Seluruh riwayat (presensi, pengajuan, saldo) tetap tersimpan dan data master tetap menampilkannya dengan penanda, tetapi query rekap/laporan (kehadiran, TUKIN, tren, monitoring, pilihan pegawai di halaman laporan/TUKIN) memakai scope `aktif()` sehingga tidak ikut dihitung.

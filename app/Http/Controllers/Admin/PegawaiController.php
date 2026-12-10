@@ -8,6 +8,7 @@ use App\Actions\Pegawai\CreatePegawaiAction;
 use App\Actions\Pegawai\DeletePegawaiAction;
 use App\Actions\Pegawai\UpdatePegawaiAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePegawaiRequest;
 use App\Http\Requests\UpdatePegawaiRequest;
@@ -36,11 +37,14 @@ class PegawaiController extends Controller
         ]);
     }
 
-    public function create(CariDepartemenAction $cari): View
+    public function create(CariDepartemenAction $cari, TentukanShiftEfektifAction $tentukanShift): View
     {
         $this->authorize('managePegawai', Pegawai::class);
 
-        return view('admin.pegawai.create', ['departemen' => $cari()]);
+        return view('admin.pegawai.create', [
+            'departemen' => $cari(),
+            'daftarKelompok' => $tentukanShift->daftarGrup(),
+        ]);
     }
 
     public function store(StorePegawaiRequest $request, CreatePegawaiAction $create): RedirectResponse
@@ -54,13 +58,15 @@ class PegawaiController extends Controller
             ->with('passwordSekali', Crypt::encryptString($hasil['passwordAwal']));
     }
 
-    public function edit(Pegawai $pegawai, CariDepartemenAction $cari): View
+    public function edit(Pegawai $pegawai, CariDepartemenAction $cari, TentukanShiftEfektifAction $tentukanShift): View
     {
         $this->authorize('managePegawai', $pegawai);
 
         return view('admin.pegawai.edit', [
             'pegawai' => $pegawai,
             'departemen' => $cari(),
+            'daftarKelompok' => $tentukanShift->daftarGrup(),
+            'kelompokTerpilih' => $pegawai->kelompokWfh()->whereNull('sampai')->pluck('kelompok')->all(),
         ]);
     }
 

@@ -5,7 +5,10 @@ namespace App\Actions\Wfh;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
+use App\Models\PegawaiWfhKelompok;
 use App\Models\Pengaturan;
+use App\Models\WfhHari;
+use App\Models\WfhKonfigurasiHistori;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Throwable;
@@ -14,10 +17,15 @@ use Throwable;
  * Tentukan shift efektif pegawai pada satu tanggal (#169).
  *
  * Rolling WFH hanya berlaku bila admin mengaktifkannya dan tanggal acuan
- * sudah diisi. Pegawai berkelompok A/B memakai JWFH pada minggu gilirannya
- * dan JK02 pada minggu lainnya. Shift yang sengaja diabaikan (mis. JK03 untuk
- * akhir pekan) tidak pernah ditimpa. Semua pemakai jadwal — presensi, rekap,
- * TUKIN — harus lewat action ini agar jam yang dipakai konsisten.
+ * sudah diisi. Kelompok WFH bergiliran mingguan sesuai urutan daftar grup;
+ * kelompok yang sedang WFH memakai JWFH pada hari yang masuk pola harinya
+ * (bila pola kosong: semua hari kerja), kelompok lain memakai JK02.
+ * Shift yang sengaja diabaikan (mis. JK03 untuk akhir pekan) tidak pernah
+ * ditimpa. Semua pemakai jadwal harus lewat action ini agar jam yang dipakai
+ * konsisten.
+ *
+ * Konfigurasi dan keanggotaan dibaca dari riwayat berlaku pada tanggal
+ * tersebut, sehingga perubahan hari ini tidak mengubah laporan lampau.
  */
 class TentukanShiftEfektifAction
 {
@@ -25,19 +33,19 @@ class TentukanShiftEfektifAction
 
     public const KODE_SHIFT_WFH = 'JWFH';
 
-    /** @var list<string> */
-    public const KELOMPOK = ['A', 'B'];
+    public const GRUP_DEFAULT = 'A,B';
 
     /** @var array<string, JamKerja|null> */
     private array $shiftCache = [];
 
-    private ?bool $rollingAktifCache = null;
+    /** @var array<string, array{aktif: bool, minggu_acuan: CarbonImmutable|null, kelompok_acuan: string|null, grup: list<string>, pola: array<string, list<string>>}|null> */
+    private array $konfigurasiCache = [];
 
-    private bool $mingguAcuanDibaca = false;
+    /** @var array<int, list<array{kelompok: string, mulai: string, sampai: string|null}>> */
+    private array $keanggotaanCache = [];
 
-    private ?CarbonImmutable $mingguAcuanCache = null;
-
-    private ?string $kelompokAcuanCache = null;
+    /** @var list<string>|null */
+    private ?array $grupSekarangCache = null;
 
     public function __invoke(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
     {
@@ -54,16 +62,9 @@ class TentukanShiftEfektifAction
             return null;
         }
 
-        if (! $this->rollingAktif()) {
-            return $shiftTerjadwal;
-        }
+        $konfigurasi = $this->konfigurasiPada($tanggal);
 
-        $kelompok = array_values(array_filter(
-            [$pegawai->kelompok, $pegawai->kelompok_kedua],
-            fn (mixed $nilai): bool => is_string($nilai) && in_array($nilai, self::KELOMPOK, true),
-        ));
-
-        if ($kelompok === []) {
+        if ($konfigurasi === null || ! $konfigurasi['aktif'] || $konfigurasi['minggu_acuan'] === null) {
             return $shiftTerjadwal;
         }
 
@@ -79,14 +80,34 @@ class TentukanShiftEfektifAction
             return $shiftTerjadwal;
         }
 
-        return in_array($this->kelompokWfh($tanggal), $kelompok, true) ? $wfh : $kantor;
+        $kelompokPegawai = $this->kelompokPegawai($pegawai, $tanggal);
+
+        if ($kelompokPegawai === []) {
+            return $shiftTerjadwal;
+        }
+
+        $grupWfh = $this->kelompokWfh($tanggal);
+
+        if ($grupWfh === null) {
+            return $shiftTerjadwal;
+        }
+
+        $pola = $konfigurasi['pola'][$grupWfh] ?? [];
+
+        if ($pola !== [] && ! in_array($this->namaHari($tanggal), $pola, true)) {
+            return $kantor;
+        }
+
+        return in_array($grupWfh, $kelompokPegawai, true) ? $wfh : $kantor;
     }
 
     public function rollingAktif(): bool
     {
-        // Cache per instance: dipanggil ribuan kali dalam satu request rekap.
-        return $this->rollingAktifCache ??= Pengaturan::nilai('wfh_aktif', '0') === '1'
-            && $this->mingguAcuan() !== null;
+        $konfigurasi = $this->konfigurasiPada(CarbonImmutable::now($this->zonaWaktu()));
+
+        return $konfigurasi !== null
+            && $konfigurasi['aktif']
+            && $konfigurasi['minggu_acuan'] !== null;
     }
 
     /**
@@ -95,58 +116,98 @@ class TentukanShiftEfektifAction
      */
     public function kelompokWfh(CarbonInterface $tanggal): ?string
     {
-        $acuan = $this->mingguAcuan();
+        $konfigurasi = $this->konfigurasiPada($tanggal);
 
-        if ($acuan === null) {
+        if ($konfigurasi === null || $konfigurasi['minggu_acuan'] === null || $konfigurasi['grup'] === []) {
             return null;
         }
+
+        $grup = $konfigurasi['grup'];
+        $indexAcuan = array_search($konfigurasi['kelompok_acuan'], $grup, true);
+        $indexAcuan = $indexAcuan === false ? 0 : $indexAcuan;
 
         $tanggalMinggu = CarbonImmutable::instance($tanggal)
             ->setTimezone($this->zonaWaktu())
             ->startOfWeek(CarbonInterface::MONDAY);
 
-        $minggu = (int) floor($acuan->diffInDays($tanggalMinggu, false) / 7);
-        $paritas = (($minggu % 2) + 2) % 2;
-        $acuanKelompok = $this->kelompokAcuan();
+        $minggu = (int) floor($konfigurasi['minggu_acuan']->diffInDays($tanggalMinggu, false) / 7);
+        $jumlah = count($grup);
+        $index = (($indexAcuan + $minggu) % $jumlah + $jumlah) % $jumlah;
 
-        if ($paritas === 0) {
-            return $acuanKelompok;
-        }
-
-        return $acuanKelompok === 'A' ? 'B' : 'A';
+        return $grup[$index];
     }
 
     public function mingguAcuan(): ?CarbonImmutable
     {
-        if ($this->mingguAcuanDibaca) {
-            return $this->mingguAcuanCache;
-        }
-
-        $this->mingguAcuanDibaca = true;
         $nilai = Pengaturan::nilai('wfh_minggu_acuan');
 
         if ($nilai === null || trim($nilai) === '') {
-            return $this->mingguAcuanCache = null;
+            return null;
         }
 
         try {
-            return $this->mingguAcuanCache = CarbonImmutable::parse($nilai, $this->zonaWaktu())
+            return CarbonImmutable::parse($nilai, $this->zonaWaktu())
                 ->startOfWeek(CarbonInterface::MONDAY)
                 ->startOfDay();
         } catch (Throwable) {
-            return $this->mingguAcuanCache = null;
+            return null;
         }
     }
 
     public function kelompokAcuan(): string
     {
-        if ($this->kelompokAcuanCache !== null) {
-            return $this->kelompokAcuanCache;
+        $grup = $this->daftarGrup();
+        $nilai = Pengaturan::nilai('wfh_kelompok_acuan', $grup[0] ?? 'A');
+
+        return is_string($nilai) && in_array($nilai, $grup, true) ? $nilai : ($grup[0] ?? 'A');
+    }
+
+    /**
+     * Daftar kelompok WFH yang sedang dikonfigurasi (urutan = urutan giliran).
+     *
+     * @return list<string>
+     */
+    public function daftarGrup(): array
+    {
+        return $this->grupSekarangCache ??= (function (): array {
+            $grup = self::parseGrup(Pengaturan::nilai('wfh_grup', self::GRUP_DEFAULT));
+
+            return $grup === [] ? ['A', 'B'] : $grup;
+        })();
+    }
+
+    /**
+     * Pola hari yang tersimpan sekarang (untuk form admin).
+     *
+     * @return array<string, list<string>>
+     */
+    public function polaSaatIni(): array
+    {
+        return WfhHari::query()
+            ->get()
+            ->groupBy('kelompok')
+            ->map(fn ($items): array => $items->pluck('hari')->values()->all())
+            ->all();
+    }
+
+    /**
+     * Parse daftar kode kelompok "A,B,C" menjadi list unik berhuruf besar.
+     *
+     * @return list<string>
+     */
+    public static function parseGrup(?string $nilai): array
+    {
+        $hasil = [];
+
+        foreach (explode(',', (string) $nilai) as $kode) {
+            $kode = strtoupper(trim($kode));
+
+            if ($kode !== '' && preg_match('/^[A-Z0-9]{1,10}$/', $kode) === 1 && ! in_array($kode, $hasil, true)) {
+                $hasil[] = $kode;
+            }
         }
 
-        $nilai = Pengaturan::nilai('wfh_kelompok_acuan', 'A');
-
-        return $this->kelompokAcuanCache = is_string($nilai) && in_array($nilai, self::KELOMPOK, true) ? $nilai : 'A';
+        return $hasil;
     }
 
     public function shiftTerjadwal(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
@@ -159,6 +220,96 @@ class TentukanShiftEfektifAction
             ->where('hari', $namaHari)
             ->first()
             ?->jamKerja;
+    }
+
+    /**
+     * Konfigurasi WFH yang berlaku pada tanggal tersebut.
+     *
+     * @return array{aktif: bool, minggu_acuan: CarbonImmutable|null, kelompok_acuan: string|null, grup: list<string>, pola: array<string, list<string>>}|null
+     */
+    private function konfigurasiPada(CarbonInterface $tanggal): ?array
+    {
+        $key = $tanggal->format('Y-m-d');
+
+        if (array_key_exists($key, $this->konfigurasiCache)) {
+            return $this->konfigurasiCache[$key];
+        }
+
+        $baris = WfhKonfigurasiHistori::query()
+            ->where('berlaku_mulai', '<=', $key)
+            ->orderByDesc('berlaku_mulai')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($baris === null) {
+            return $this->konfigurasiCache[$key] = null;
+        }
+
+        $grup = self::parseGrup((string) $baris->grup);
+        $pola = [];
+        $polaMentah = $baris->getAttribute('pola');
+
+        if (is_array($polaMentah)) {
+            foreach ($polaMentah as $kode => $hari) {
+                if (is_string($kode) && is_array($hari)) {
+                    $pola[$kode] = array_values(array_filter($hari, fn (mixed $item): bool => is_string($item)));
+                }
+            }
+        }
+
+        $mingguAcuan = $baris->getRawOriginal('minggu_acuan');
+        $kelompokAcuan = $baris->getAttribute('kelompok_acuan');
+
+        return $this->konfigurasiCache[$key] = [
+            'aktif' => (bool) $baris->aktif,
+            'minggu_acuan' => $mingguAcuan === null || $mingguAcuan === ''
+                ? null
+                : CarbonImmutable::parse((string) $mingguAcuan, $this->zonaWaktu())
+                    ->startOfWeek(CarbonInterface::MONDAY)
+                    ->startOfDay(),
+            'kelompok_acuan' => $kelompokAcuan === null ? null : (string) $kelompokAcuan,
+            'grup' => $grup === [] ? ['A', 'B'] : $grup,
+            'pola' => $pola,
+        ];
+    }
+
+    /**
+     * Kelompok yang berlaku untuk pegawai pada tanggal tersebut.
+     *
+     * @return list<string>
+     */
+    private function kelompokPegawai(Pegawai $pegawai, CarbonInterface $tanggal): array
+    {
+        $semua = $this->keanggotaanCache[$pegawai->id] ??= $pegawai->kelompokWfh()
+            ->orderBy('mulai')
+            ->get(['kelompok', 'mulai', 'sampai'])
+            ->map(function (PegawaiWfhKelompok $baris): array {
+                $mulai = (string) $baris->getRawOriginal('mulai');
+                $sampai = $baris->getRawOriginal('sampai');
+
+                return [
+                    'kelompok' => (string) $baris->getAttribute('kelompok'),
+                    'mulai' => $mulai,
+                    'sampai' => $sampai === null ? null : (string) $sampai,
+                ];
+            })
+            ->all();
+
+        $tanggalTeks = $tanggal->format('Y-m-d');
+        $hasil = [];
+
+        foreach ($semua as $baris) {
+            if ($baris['mulai'] <= $tanggalTeks && ($baris['sampai'] === null || $baris['sampai'] >= $tanggalTeks)) {
+                $hasil[$baris['kelompok']] = true;
+            }
+        }
+
+        return array_keys($hasil);
+    }
+
+    private function namaHari(CarbonInterface $tanggal): string
+    {
+        return KonfigurasiJamKerja::HARI[$tanggal->dayOfWeekIso - 1];
     }
 
     private function shift(string $kode): ?JamKerja

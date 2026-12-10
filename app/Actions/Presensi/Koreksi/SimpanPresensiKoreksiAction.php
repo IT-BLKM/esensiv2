@@ -2,6 +2,7 @@
 
 namespace App\Actions\Presensi\Koreksi;
 
+use App\Models\JamKerja;
 use App\Models\Presensi;
 use App\Models\PresensiKoreksiLog;
 use App\Models\User;
@@ -55,10 +56,17 @@ class SimpanPresensiKoreksiAction
     {
         $hadir = $data['status'] === 'hadir';
         $idJamKerja = $data['id_jam_kerja'] ?? null;
+        $idJamKerja = $hadir && $idJamKerja !== null && $idJamKerja !== '' ? (int) $idJamKerja : null;
+
+        // Snapshot jam shift ikut disimpan agar koreksi manual tidak berubah
+        // bila master shift diedit di kemudian hari.
+        $shift = $idJamKerja === null ? null : JamKerja::query()->find($idJamKerja);
 
         $bersih = [
             'id_pegawai' => (int) $data['id_pegawai'],
-            'id_jam_kerja' => $hadir && $idJamKerja !== null && $idJamKerja !== '' ? (int) $idJamKerja : null,
+            'id_jam_kerja' => $idJamKerja,
+            'shift_jam_masuk' => $shift?->jam_masuk,
+            'shift_jam_pulang' => $shift?->jam_pulang,
             'tgl_presensi' => $data['tgl_presensi'],
             'jam_masuk' => $hadir ? $this->jam($data['jam_masuk'] ?? null) : null,
             'jam_keluar' => $hadir ? $this->jam($data['jam_keluar'] ?? null) : null,

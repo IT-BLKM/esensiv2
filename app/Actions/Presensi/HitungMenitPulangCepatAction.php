@@ -17,6 +17,10 @@ use Illuminate\Support\Carbon;
  */
 class HitungMenitPulangCepatAction
 {
+    public function __construct(
+        private readonly TentukanWaktuShiftAction $waktuShift,
+    ) {}
+
     /**
      * Menit pulang sebelum waktu. Nol berarti tidak pulang cepat atau tidak
      * bisa dihitung (bukan hadir, tanpa jam keluar, tanpa shift, shift yang
@@ -32,7 +36,7 @@ class HitungMenitPulangCepatAction
 
         $shift = $presensi->jamKerja;
 
-        if (! $shift instanceof JamKerja || $shift->jam_pulang === null || $shift->jam_pulang === '') {
+        if (! $shift instanceof JamKerja || $this->waktuShift->jamPulang($presensi) === null) {
             return 0;
         }
 
@@ -52,10 +56,11 @@ class HitungMenitPulangCepatAction
             return 0;
         }
 
-        $batasPulang = Carbon::parse($shift->jam_pulang);
-        $jamKeluar = Carbon::parse($presensi->jam_keluar);
+        $tanggal = Carbon::parse((string) $presensi->tgl_presensi);
+        $batasPulang = $this->waktuShift->pulang($presensi, $tanggal);
+        $jamKeluar = $this->waktuShift->keluar($presensi, $tanggal);
 
-        if ($jamKeluar->gte($batasPulang)) {
+        if ($batasPulang === null || $jamKeluar === null || $jamKeluar->gte($batasPulang)) {
             return 0;
         }
 

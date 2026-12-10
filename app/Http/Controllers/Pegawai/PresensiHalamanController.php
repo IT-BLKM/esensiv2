@@ -36,11 +36,12 @@ class PresensiHalamanController extends Controller
             'hariIni' => $pegawai === null ? null : $rekap->hariIni($pegawai),
             'pengajuanDl' => $pegawai === null ? null : $cariDlHariIni($pegawai, $sekarang),
             'periodeTerkunci' => TukinPeriode::terkunci($sekarang->year, $sekarang->month),
-            'kantor' => [
-                'latitude' => (float) $lokasi['latitude'],
-                'longitude' => (float) $lokasi['longitude'],
-                'radius' => $lokasi['radius'],
-            ],
+            'kantorJson' => $lokasi->map(fn ($kantor): array => [
+                'latitude' => (float) $kantor->latitude,
+                'longitude' => (float) $kantor->longitude,
+                'radius' => (int) $kantor->radius,
+                'nama' => $kantor->nama,
+            ])->values()->toJson(),
         ]);
     }
 }

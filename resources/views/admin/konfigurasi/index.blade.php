@@ -1,12 +1,4 @@
 <x-layouts.admin title="Konfigurasi">
-    @php
-        $latitude = old('latitude', $lokasi['latitude']);
-        $longitude = old('longitude', $lokasi['longitude']);
-        $radiusInput = old('radius', (string) $lokasi['radius']);
-        $radius = (int) $radiusInput;
-        $lokasiSah = is_numeric($latitude) && is_numeric($longitude) && $radius > 0;
-    @endphp
-
     <div class="flex flex-col gap-4">
         <div>
             <h1 class="text-xl font-semibold text-gray-900">Konfigurasi</h1>
@@ -21,93 +13,177 @@
 
         <x-card
             title="Lokasi & radius absen"
-            subtitle="Dipakai server untuk memvalidasi setiap absen. Simpan di sini agar tidak perlu mengubah .env."
+            subtitle="Semua titik terdaftar boleh dipakai absen. Server menerima bila koordinat berada di radius salah satu lokasi."
         >
-            <form method="POST" action="{{ route('admin.konfigurasi.lokasi.update') }}" class="flex flex-col gap-4">
-                @csrf
-                @method('PUT')
-
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                        <label for="latitude" class="block text-sm font-medium text-gray-700">Lintang (latitude)</label>
-                        <input
-                            id="latitude"
-                            name="latitude"
-                            type="number"
-                            step="any"
-                            min="-90"
-                            max="90"
-                            required
-                            value="{{ $latitude }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+            <div class="flex flex-col gap-4">
+                @foreach ($lokasi as $item)
+                    <div class="rounded-md border border-gray-200 p-3">
+                        <form
+                            method="POST"
+                            action="{{ route('admin.konfigurasi.lokasi.update', $item) }}"
+                            class="grid grid-cols-1 gap-3 sm:grid-cols-5 sm:items-end"
                         >
-                        @error('latitude')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                            @csrf
+                            @method('PUT')
 
-                    <div>
-                        <label for="longitude" class="block text-sm font-medium text-gray-700">Bujur (longitude)</label>
-                        <input
-                            id="longitude"
-                            name="longitude"
-                            type="number"
-                            step="any"
-                            min="-180"
-                            max="180"
-                            required
-                            value="{{ $longitude }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        @error('longitude')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                            <div>
+                                <label for="nama-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Nama</label>
+                                <input
+                                    id="nama-{{ $item->id }}"
+                                    name="nama"
+                                    type="text"
+                                    required
+                                    maxlength="100"
+                                    value="{{ $item->nama }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                    <div>
-                        <label for="radius" class="block text-sm font-medium text-gray-700">Radius absen (meter)</label>
-                        <input
-                            id="radius"
-                            name="radius"
-                            type="number"
-                            step="1"
-                            min="1"
-                            max="100000"
-                            required
-                            value="{{ $radiusInput }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        @error('radius')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-                </div>
+                            <div>
+                                <label for="latitude-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Lintang</label>
+                                <input
+                                    id="latitude-{{ $item->id }}"
+                                    name="latitude"
+                                    type="number"
+                                    step="any"
+                                    min="-90"
+                                    max="90"
+                                    required
+                                    value="{{ $item->latitude }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-xs text-gray-500">
-                        Radius {{ number_format(max($radius, 0), 0, ',', '.') }} m
-                        @if ($radius >= 1000)
-                            ({{ number_format($radius / 1000, 0, ',', '.') }} km)
-                        @endif
-                        · nilai awal diambil dari <code class="rounded bg-gray-100 px-1">config/presensi.php</code>
-                    </p>
+                            <div>
+                                <label for="longitude-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Bujur</label>
+                                <input
+                                    id="longitude-{{ $item->id }}"
+                                    name="longitude"
+                                    type="number"
+                                    step="any"
+                                    min="-180"
+                                    max="180"
+                                    required
+                                    value="{{ $item->longitude }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                    <div class="flex flex-wrap items-center gap-3">
-                        @if ($lokasiSah)
-                            <a
-                                href="https://www.google.com/maps/search/?api=1&amp;query={{ urlencode((string) $latitude.','.(string) $longitude) }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1 rounded-md text-sm font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                            <div>
+                                <label for="radius-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Radius (m)</label>
+                                <input
+                                    id="radius-{{ $item->id }}"
+                                    name="radius"
+                                    type="number"
+                                    step="1"
+                                    min="1"
+                                    max="100000"
+                                    required
+                                    value="{{ $item->radius }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-3">
+                                <a
+                                    href="https://www.google.com/maps/search/?api=1&amp;query={{ urlencode($item->latitude.','.$item->longitude) }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1 rounded-md text-sm font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                                >Peta</a>
+                                <x-button type="submit" size="sm">Simpan</x-button>
+                            </div>
+                        </form>
+
+                        @if ($lokasi->count() > 1)
+                            <form
+                                method="POST"
+                                action="{{ route('admin.konfigurasi.lokasi.destroy', $item) }}"
+                                class="mt-2"
+                                onsubmit="return confirm(@js('Hapus lokasi '.$item->nama.'?'));"
                             >
-                                Buka di peta
-                            </a>
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="danger" size="sm">Hapus lokasi</x-button>
+                            </form>
                         @endif
-
-                        <x-button type="submit" size="sm">Simpan lokasi</x-button>
                     </div>
+                @endforeach
+
+                <div class="rounded-md border border-dashed border-gray-300 p-3">
+                    <p class="text-sm font-semibold text-gray-900">Tambah lokasi</p>
+                    <form
+                        method="POST"
+                        action="{{ route('admin.konfigurasi.lokasi.store') }}"
+                        class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-5 sm:items-end"
+                    >
+                        @csrf
+
+                        <div>
+                            <label for="nama_baru" class="block text-sm font-medium text-gray-700">Nama</label>
+                            <input
+                                id="nama_baru"
+                                name="nama"
+                                type="text"
+                                required
+                                maxlength="100"
+                                value="{{ old('nama') }}"
+                                placeholder="Kantor Cabang"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="latitude_baru" class="block text-sm font-medium text-gray-700">Lintang</label>
+                            <input
+                                id="latitude_baru"
+                                name="latitude"
+                                type="number"
+                                step="any"
+                                min="-90"
+                                max="90"
+                                required
+                                value="{{ old('latitude', config('presensi.latitude')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="longitude_baru" class="block text-sm font-medium text-gray-700">Bujur</label>
+                            <input
+                                id="longitude_baru"
+                                name="longitude"
+                                type="number"
+                                step="any"
+                                min="-180"
+                                max="180"
+                                required
+                                value="{{ old('longitude', config('presensi.longitude')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="radius_baru" class="block text-sm font-medium text-gray-700">Radius (m)</label>
+                            <input
+                                id="radius_baru"
+                                name="radius"
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="100000"
+                                required
+                                value="{{ old('radius', config('presensi.radius')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <x-button type="submit" size="sm">Tambahkan</x-button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+            </div>
         </x-card>
 
         <x-card
@@ -139,6 +215,23 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
+                        <label for="wfh_grup" class="block text-sm font-medium text-gray-700">Daftar kelompok (pisahkan koma)</label>
+                        <input
+                            id="wfh_grup"
+                            name="wfh_grup"
+                            type="text"
+                            required
+                            value="{{ old('wfh_grup', implode(',', $wfh['grup'])) }}"
+                            placeholder="A,B"
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                        <p class="mt-1 text-xs text-gray-500">Urutan menentukan giliran mingguan. Contoh: A,B,C.</p>
+                        @error('wfh_grup')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
                         <label for="wfh_minggu_acuan" class="block text-sm font-medium text-gray-700">Minggu acuan (tanggal Senin)</label>
                         <input
                             id="wfh_minggu_acuan"
@@ -153,7 +246,9 @@
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
+                </div>
 
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label for="wfh_kelompok_acuan" class="block text-sm font-medium text-gray-700">Kelompok WFH pada minggu acuan</label>
                         <select
@@ -161,7 +256,7 @@
                             name="wfh_kelompok_acuan"
                             class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
                         >
-                            @foreach (['A', 'B'] as $kelompok)
+                            @foreach ($wfh['grup'] as $kelompok)
                                 <option value="{{ $kelompok }}" @selected(old('wfh_kelompok_acuan', $wfh['kelompok_acuan']) === $kelompok)>
                                     Kelompok {{ $kelompok }}
                                 </option>
@@ -189,6 +284,58 @@
         </x-card>
 
         <x-card
+            title="Pola hari WFH"
+            subtitle="Pilih hari saat kelompok yang mendapat giliran benar-benar WFH. Tidak ada centang = semua hari kerja."
+        >
+            <form method="POST" action="{{ route('admin.konfigurasi.pola-wfh.update') }}" class="flex flex-col gap-4">
+                @csrf
+                @method('PUT')
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th class="px-2 py-1 text-left font-medium text-gray-700">Kelompok</th>
+                                @foreach ($daftarHari as $hari)
+                                    <th class="px-2 py-1 text-center font-medium text-gray-700">{{ $hari }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($wfh['grup'] as $kelompok)
+                                <tr class="border-t border-gray-100">
+                                    <td class="px-2 py-2 font-medium text-gray-900">{{ $kelompok }}</td>
+                                    @foreach ($daftarHari as $hari)
+                                        <td class="px-2 py-2 text-center">
+                                            <input
+                                                type="checkbox"
+                                                name="pola[{{ $kelompok }}][]"
+                                                value="{{ $hari }}"
+                                                @checked(in_array($hari, old("pola.{$kelompok}", $wfh['pola'][$kelompok] ?? []), true))
+                                                class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                            >
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @error('pola')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+                @error('pola.*')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                @enderror
+
+                <div>
+                    <x-button type="submit" size="sm">Simpan pola hari</x-button>
+                </div>
+            </form>
+        </x-card>
+
+        <x-card
             title="Kelompok WFH pegawai"
             subtitle="Pindahkan banyak pegawai ke kelompok A/B atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
         >
@@ -197,9 +344,10 @@
                 @method('PUT')
 
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
-                    <span>Kelompok A: <span class="font-semibold text-gray-900">{{ $rekapKelompok['A'] }}</span></span>
-                    <span>Kelompok B: <span class="font-semibold text-gray-900">{{ $rekapKelompok['B'] }}</span></span>
-                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] }}</span></span>
+                    @foreach ($wfh['grup'] as $kelompok)
+                        <span>Kelompok {{ $kelompok }}: <span class="font-semibold text-gray-900">{{ $rekapKelompok[$kelompok] ?? 0 }}</span></span>
+                    @endforeach
+                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] ?? 0 }}</span></span>
                 </div>
 
                 @error('pegawai_ids')
@@ -232,10 +380,11 @@
                                 <span class="font-medium text-gray-900">{{ $pegawai->nama }}</span>
                                 <span class="text-xs text-gray-500"> · {{ $pegawai->nip }}</span>
                             </span>
-                            @if ($pegawai->kelompok || $pegawai->kelompok_kedua)
-                                <x-badge variant="brand">
-                                    Kelompok {{ implode(' + ', array_filter([$pegawai->kelompok, $pegawai->kelompok_kedua])) }}
-                                </x-badge>
+                            @php
+                                $kodePegawai = $anggotaKelompok[$pegawai->id] ?? [];
+                            @endphp
+                            @if ($kodePegawai !== [])
+                                <x-badge variant="brand">Kelompok {{ implode(' + ', $kodePegawai) }}</x-badge>
                             @else
                                 <span class="text-xs text-gray-400">Belum berkelompok</span>
                             @endif
@@ -246,20 +395,24 @@
                 </div>
 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <div class="flex-1">
-                        <label for="kelompok_tujuan" class="block text-sm font-medium text-gray-700">Tujuan kelompok</label>
-                        <select
-                            id="kelompok_tujuan"
-                            name="kelompok"
-                            required
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                            <option value="A" @selected(old('kelompok') === 'A')>Kelompok A</option>
-                            <option value="B" @selected(old('kelompok') === 'B')>Kelompok B</option>
-                            <option value="AB" @selected(old('kelompok') === 'AB')>Kelompok A + B (selalu WFH)</option>
-                            <option value="" @selected(old('kelompok') === '')>Kosongkan kelompok</option>
-                        </select>
-                    </div>
+                    <fieldset class="flex-1">
+                        <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">
+                            @foreach ($wfh['grup'] as $kelompok)
+                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                    <input
+                                        type="checkbox"
+                                        name="kelompok[]"
+                                        value="{{ $kelompok }}"
+                                        @checked(in_array($kelompok, old('kelompok', []), true))
+                                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                    >
+                                    {{ $kelompok }}
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500">Tidak memilih apa pun = lepaskan semua kelompok.</p>
+                    </fieldset>
                     <x-button type="submit" size="sm">Terapkan</x-button>
                 </div>
             </form>

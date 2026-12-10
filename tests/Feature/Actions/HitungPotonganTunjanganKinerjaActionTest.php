@@ -80,6 +80,56 @@ it('classifies lateness tiers at their boundaries', function (string $jamMasuk, 
     'telat 90 menit' => ['09:00:00', 'TL3', 2.5, 90],
 ]);
 
+it('uses the shift snapshot when the master shift changes', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+    $presensi = presensiTunjangan($pegawai, $shift, '2026-11-02', '07:50:00', '16:00:00');
+
+    $presensi->update([
+        'shift_jam_masuk' => '07:30:00',
+        'shift_jam_pulang' => '16:00:00',
+    ]);
+
+    // Master shift diubah setelah absen: laporan historis tidak boleh ikut berubah.
+    $shift->update([
+        'jam_masuk' => '08:00:00',
+        'jam_pulang' => '15:00:00',
+    ]);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-02'),
+        CarbonImmutable::parse('2026-11-02'),
+    );
+
+    expect($hasil['baris'][0]['menitTerlambat'])->toBe(20)
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL1')
+        ->and($hasil['baris'][0]['levelPsw'])->toBeNull();
+});
+
+it('handles a night shift that crosses midnight', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = JamKerja::factory()->create([
+        'kode' => 'JMLM',
+        'nama' => 'Shift Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:00:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+
+    presensiTunjangan($pegawai, $shift, '2026-11-02', '22:00:00', '06:00:00');
+    presensiTunjangan($pegawai, $shift, '2026-11-03', '22:30:00', '05:00:00');
+
+    $action = app(HitungPotonganTunjanganKinerjaAction::class);
+    $tepat = $action($pegawai, CarbonImmutable::parse('2026-11-02'), CarbonImmutable::parse('2026-11-02'));
+    $cepat = $action($pegawai, CarbonImmutable::parse('2026-11-03'), CarbonImmutable::parse('2026-11-03'));
+
+    expect($tepat['baris'][0]['levelTl'])->toBeNull()
+        ->and($tepat['baris'][0]['levelPsw'])->toBeNull()
+        ->and($cepat['baris'][0]['levelPsw'])->toBe('PSW2');
+});
+
 it('classifies early leave tiers at their boundaries', function (string $jamKeluar, ?string $level, float $persen, int $menit) {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftTunjangan();

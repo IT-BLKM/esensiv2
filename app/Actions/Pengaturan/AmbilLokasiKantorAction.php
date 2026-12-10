@@ -2,35 +2,34 @@
 
 namespace App\Actions\Pengaturan;
 
-use App\Models\Pengaturan;
+use App\Models\LokasiKantor;
+use Illuminate\Support\Collection;
 
 /**
- * Ambil titik kantor dan radius absen yang berlaku.
+ * Ambil semua titik kantor yang boleh dipakai absen.
  *
- * Nilai dari tabel `pengaturan` menang atas config/.env supaya admin dapat
- * mengubahnya dari halaman Konfigurasi. Bila admin belum pernah menyimpan,
- * fallback ke config menjaga perilaku instalasi lama.
+ * Bila tabel belum berisi apa pun (mis. instalasi baru sebelum migration),
+ * dipakai satu lokasi sementara dari config agar validasi radius tidak
+ * mendadak menolak semua absen.
  */
 class AmbilLokasiKantorAction
 {
     /**
-     * @return array{latitude: string, longitude: string, radius: int}
+     * @return Collection<int, LokasiKantor>
      */
-    public function __invoke(): array
+    public function __invoke(): Collection
     {
-        return [
-            'latitude' => (string) Pengaturan::nilai(
-                'lokasi_latitude',
-                (string) config('presensi.latitude'),
-            ),
-            'longitude' => (string) Pengaturan::nilai(
-                'lokasi_longitude',
-                (string) config('presensi.longitude'),
-            ),
-            'radius' => (int) Pengaturan::nilai(
-                'lokasi_radius',
-                (string) config('presensi.radius'),
-            ),
-        ];
+        $lokasi = LokasiKantor::query()->orderBy('id')->get();
+
+        if ($lokasi->isNotEmpty()) {
+            return $lokasi;
+        }
+
+        return collect([new LokasiKantor([
+            'nama' => 'Kantor (config)',
+            'latitude' => (string) config('presensi.latitude'),
+            'longitude' => (string) config('presensi.longitude'),
+            'radius' => (int) config('presensi.radius'),
+        ])]);
     }
 }

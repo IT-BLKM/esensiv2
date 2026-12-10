@@ -32,6 +32,20 @@ class AuthController extends Controller
         $password = (string) $request->validated('password');
         $user = $this->cariPengguna($identitas);
 
+        /*
+         * Pegawai yang sudah dinonaktifkan tidak boleh login lagi. Tetap
+         * jalankan verifikasi hash agar waktu respons tidak membocorkan
+         * status akun, dan pesannya sama dengan kredensial salah.
+         */
+        if ($user !== null && $user->pegawai !== null && ! $user->pegawai->aktif) {
+            Hash::check($password, (string) $user->password);
+            $this->catatGagal($request, $identitas, 'pegawai nonaktif');
+
+            throw ValidationException::withMessages([
+                'identitas' => 'Email/NIP atau password salah.',
+            ]);
+        }
+
         if ($user === null) {
             /*
              * Selalu jalankan satu verifikasi hash: tanpa ini, NIP/email yang
@@ -101,12 +115,13 @@ class AuthController extends Controller
         return $userId === null ? null : User::query()->find($userId);
     }
 
-    private function catatGagal(LoginRequest $request, string $identitas): void
+    private function catatGagal(LoginRequest $request, string $identitas, ?string $alasan = null): void
     {
         Log::warning('Percobaan login gagal.', [
             'identitas' => $identitas,
             'ip' => $request->ip(),
             'user_agent' => $request->userAgent(),
+            'alasan' => $alasan,
         ]);
     }
 

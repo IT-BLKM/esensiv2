@@ -108,14 +108,26 @@ class PenggunaSeeder extends Seeder
                 'nip' => $data['nip'],
                 'nama' => $data['nama'],
                 'jabatan' => $data['jabatan'],
-                'kelompok' => $index % 2 === 0 ? 'A' : 'B',
                 'foto' => null,
                 'no_hp' => $data['no_hp'],
                 'created_at' => $sekarang,
                 'updated_at' => $sekarang,
             ], $daftar, array_keys($daftar)),
             ['nip'],
-            ['user_id', 'id_dept', 'nama', 'jabatan', 'kelompok', 'foto', 'no_hp', 'updated_at'],
+            ['user_id', 'id_dept', 'nama', 'jabatan', 'foto', 'no_hp', 'updated_at'],
         );
+
+        // Kelompok WFH demo bergiliran A/B, disimpan ber-tanggal seperti
+        // penugasan dari halaman Konfigurasi.
+        $idPegawai = DB::table('pegawai')->pluck('id', 'nip');
+
+        foreach ($daftar as $index => $data) {
+            DB::table('pegawai_wfh_kelompok')->insertOrIgnore([
+                'id_pegawai' => (int) $idPegawai[$data['nip']],
+                'kelompok' => $index % 2 === 0 ? 'A' : 'B',
+                'mulai' => '2000-01-01',
+                'sampai' => null,
+            ]);
+        }
     }
 }

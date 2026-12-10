@@ -204,7 +204,7 @@ Satu artisan command: **`presensi:import-lama {--path=} {--since=} {--until=} {-
 - [ ] Spot-check 3 pegawai: buka halaman histori presensi & "sisa cuti" — cocokkan dengan hitungan manual dari pengajuan lama.
 - [ ] Uji satu pengajuan **baru** end-to-end (submit → approve → baris presensi terbentuk → sisa berkurang).
 - [ ] Halaman TUKIN menampilkan rekap dari presensi hasil impor; aturan TL/PSW di menu **Aturan TUKIN** sudah sesuai.
-- [ ] Lokasi kantor diisi lewat menu **Konfigurasi** atau `.env` (`PRESENSI_LAT/LONG/RADIUS`), mengacu pada data lama `konfigurasi_lokasi` (`-2.91380858459444`, `104.69505610526285`, `25000`). Nilai di tabel `pengaturan` menang atas `.env`.
+- [ ] Lokasi kantor diisi lewat menu **Konfigurasi** (daftar `lokasi_kantor`) atau `.env` (`PRESENSI_LAT/LONG/RADIUS`) sebagai fallback, mengacu pada data lama `konfigurasi_lokasi` (`-2.91380858459444`, `104.69505610526285`, `25000`).
 
 ## 9. Rollback
 

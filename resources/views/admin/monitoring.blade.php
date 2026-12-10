@@ -226,9 +226,7 @@
 
     <div
         id="halaman-monitoring"
-        data-kantor-latitude="{{ $kantor['latitude'] }}"
-        data-kantor-longitude="{{ $kantor['longitude'] }}"
-        data-kantor-radius="{{ $kantor['radius'] }}"
+        data-kantor="{{ $kantorJson }}"
     ></div>
 
     <script type="application/json" id="data-monitoring">@json($titik)</script>

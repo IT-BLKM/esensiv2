@@ -345,7 +345,7 @@ class HitungPotonganTunjanganKinerjaAction
 
         $penggantian = ($this->hitungPenggantian)($presensi);
         [$levelTl, $menitTerlambat] = $this->keterlambatan($presensi, $penggantian);
-        [$levelPsw, $menitPulangCepat] = $this->pulangCepat($presensi, $shift->jam_pulang);
+        [$levelPsw, $menitPulangCepat] = $this->pulangCepat($presensi, $presensi->shift_jam_pulang ?? $shift->jam_pulang);
 
         return [
             'tanggal' => (string) $presensi->tgl_presensi,

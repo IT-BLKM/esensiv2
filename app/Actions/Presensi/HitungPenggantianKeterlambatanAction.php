@@ -32,6 +32,7 @@ class HitungPenggantianKeterlambatanAction
 
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
+        private readonly TentukanWaktuShiftAction $waktuShift,
     ) {}
 
     /**
@@ -63,8 +64,9 @@ class HitungPenggantianKeterlambatanAction
         }
 
         $shift ??= $presensi->jamKerja;
+        $jamPulang = $presensi->shift_jam_pulang ?? $shift?->jam_pulang;
 
-        if ($shift === null || $shift->jam_pulang === null || $shift->jam_pulang === '') {
+        if ($shift === null || $jamPulang === null || $jamPulang === '') {
             return null;
         }
 
@@ -83,8 +85,15 @@ class HitungPenggantianKeterlambatanAction
         }
 
         $tanggal = (string) $presensi->tgl_presensi;
-        $jamMulai = (string) $shift->jam_pulang;
-        $pulangShift = $this->waktu($tanggal, $jamMulai);
+        $tanggalAbsen = CarbonImmutable::parse($tanggal, (string) config('presensi.zona_waktu', 'Asia/Jakarta'));
+        $pulangShift = $this->waktuShift->pulang($presensi, $tanggalAbsen);
+        $batasMasuk = $this->waktuShift->masuk($presensi, $tanggalAbsen);
+
+        if ($pulangShift === null || $batasMasuk === null) {
+            return null;
+        }
+
+        $jamMulai = $pulangShift->format('H:i:s');
         $bisaDiganti = $menitTerlambat <= self::MAKS_MENIT_DIGANTI;
 
         /*
@@ -93,8 +102,7 @@ class HitungPenggantianKeterlambatanAction
          * tidak pernah bisa dipenuhi hanya karena selisih detik akan terasa
          * tidak adil dan tidak cocok dengan menit yang ditampilkan.
          */
-        $batasMasuk = $this->waktu($tanggal, (string) $shift->jam_masuk);
-        $masuk = $this->waktu($tanggal, (string) $presensi->jam_masuk);
+        $masuk = CarbonImmutable::parse($tanggal.' '.$presensi->jam_masuk, (string) config('presensi.zona_waktu', 'Asia/Jakarta'));
         $terlambatDetik = max(0, $masuk->getTimestamp() - $batasMasuk->getTimestamp());
         $menitTarget = intdiv($terlambatDetik, 60);
 
@@ -133,7 +141,12 @@ class HitungPenggantianKeterlambatanAction
             ];
         }
 
-        $keluar = $this->waktu($tanggal, (string) $presensi->jam_keluar);
+        $keluar = $this->waktuShift->keluar($presensi, $tanggalAbsen);
+
+        if ($keluar === null) {
+            return null;
+        }
+
         $selisihDetik = $keluar->getTimestamp() - $pulangShift->getTimestamp();
         $menitDiganti = $selisihDetik > 0 ? (int) floor($selisihDetik / 60) : 0;
         $terpenuhi = $keluar->gte($target);
@@ -195,11 +208,6 @@ class HitungPenggantianKeterlambatanAction
         return $pengajuan !== null
             && $pengajuan->jenis === 'dl'
             && $pengajuan->mode_dl === Pengajuan::MODE_DL_SETENGAH;
-    }
-
-    private function waktu(string $tanggal, string $jam): CarbonImmutable
-    {
-        return CarbonImmutable::parse("{$tanggal} {$jam}", (string) config('presensi.zona_waktu', 'Asia/Jakarta'));
     }
 
     /**

@@ -12,26 +12,35 @@ use Illuminate\Support\Facades\DB;
  */
 class SimpanPengaturanWfhAction
 {
+    public function __construct(
+        private readonly CatatHistoriWfhAction $catatHistori,
+    ) {}
+
     /**
-     * @param  array{wfh_aktif?: bool|int|string|null, wfh_minggu_acuan: string, wfh_kelompok_acuan: string}  $data
+     * @param  array{wfh_aktif?: bool|int|string|null, wfh_minggu_acuan: string, wfh_kelompok_acuan: string, wfh_grup?: string|null}  $data
      */
     public function __invoke(array $data): void
     {
-        $mingguAcuan = CarbonImmutable::parse($data['wfh_minggu_acuan'], $this->zonaWaktu())
+        $zonaWaktu = (string) config('presensi.zona_waktu', 'Asia/Jakarta');
+        $mingguAcuan = CarbonImmutable::parse($data['wfh_minggu_acuan'], $zonaWaktu)
             ->startOfWeek(CarbonInterface::MONDAY)
             ->toDateString();
 
         $aktif = filter_var($data['wfh_aktif'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        DB::transaction(function () use ($aktif, $mingguAcuan, $data): void {
+        $grup = TentukanShiftEfektifAction::parseGrup($data['wfh_grup'] ?? TentukanShiftEfektifAction::GRUP_DEFAULT);
+        $grup = $grup === [] ? ['A', 'B'] : $grup;
+
+        $acuan = (string) $data['wfh_kelompok_acuan'];
+        $acuan = in_array($acuan, $grup, true) ? $acuan : $grup[0];
+
+        DB::transaction(function () use ($aktif, $mingguAcuan, $acuan, $grup): void {
             Pengaturan::simpan('wfh_aktif', $aktif ? '1' : '0');
             Pengaturan::simpan('wfh_minggu_acuan', $mingguAcuan);
-            Pengaturan::simpan('wfh_kelompok_acuan', $data['wfh_kelompok_acuan']);
-        });
-    }
+            Pengaturan::simpan('wfh_kelompok_acuan', $acuan);
+            Pengaturan::simpan('wfh_grup', implode(',', $grup));
 
-    private function zonaWaktu(): string
-    {
-        return (string) config('presensi.zona_waktu', 'Asia/Jakarta');
+            ($this->catatHistori)();
+        });
     }
 }

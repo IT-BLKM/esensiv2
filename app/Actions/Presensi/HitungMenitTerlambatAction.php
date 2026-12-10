@@ -44,7 +44,7 @@ class HitungMenitTerlambatAction
             return 0;
         }
 
-        $batasMasuk = Carbon::parse($shift->jam_masuk);
+        $batasMasuk = Carbon::parse($presensi->shift_jam_masuk ?? $shift->jam_masuk);
         $jamMasuk = Carbon::parse($presensi->jam_masuk);
         $selisihDetik = $jamMasuk->getTimestamp() - $batasMasuk->getTimestamp();
 

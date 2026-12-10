@@ -18,7 +18,7 @@ class CariPegawaiAction
         $kataKunci = trim((string) $kataKunci);
 
         return Pegawai::query()
-            ->with('departemen')
+            ->with(['departemen', 'kelompokWfh'])
             ->when($kataKunci !== '', function (Builder $query) use ($kataKunci): void {
                 $query->where(function (Builder $query) use ($kataKunci): void {
                     $query->where('nip', 'like', "%{$kataKunci}%")

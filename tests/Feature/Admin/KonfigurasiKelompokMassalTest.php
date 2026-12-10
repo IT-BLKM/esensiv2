@@ -3,6 +3,7 @@
 use App\Models\Departemen;
 use App\Models\Pegawai;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
 uses(LazilyRefreshDatabase::class);
@@ -17,26 +18,43 @@ function siapkanKelompokMassal(): array
     $admin = User::factory()->create(['role' => 'admin']);
     $departemen = Departemen::factory()->create();
 
-    $pegawaiA = Pegawai::factory()->create([
-        'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
-        'id_dept' => $departemen->id,
-        'nama' => 'Pegawai Massal A',
-        'kelompok' => 'B',
-    ]);
-    $pegawaiB = Pegawai::factory()->create([
-        'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
-        'id_dept' => $departemen->id,
-        'nama' => 'Pegawai Massal B',
-        'kelompok' => null,
-    ]);
-    $pegawaiC = Pegawai::factory()->create([
-        'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
-        'id_dept' => $departemen->id,
-        'nama' => 'Pegawai Massal C',
-        'kelompok' => null,
-    ]);
+    $buat = function (string $nama, string ...$kelompok) use ($departemen): Pegawai {
+        $pegawai = Pegawai::factory()->create([
+            'user_id' => User::factory()->create(['role' => 'pegawai'])->id,
+            'id_dept' => $departemen->id,
+            'nama' => $nama,
+        ]);
 
-    return compact('admin', 'pegawaiA', 'pegawaiB', 'pegawaiC');
+        foreach ($kelompok as $kode) {
+            $pegawai->kelompokWfh()->create([
+                'kelompok' => $kode,
+                'mulai' => '2000-01-01',
+                'sampai' => null,
+            ]);
+        }
+
+        return $pegawai;
+    };
+
+    return [
+        'admin' => $admin,
+        'pegawaiA' => $buat('Pegawai Massal A', 'B'),
+        'pegawaiB' => $buat('Pegawai Massal B'),
+        'pegawaiC' => $buat('Pegawai Massal C'),
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function kelompokAktifMassal(Pegawai $pegawai): array
+{
+    return $pegawai->kelompokWfh()
+        ->whereNull('sampai')
+        ->orderBy('kelompok')
+        ->pluck('kelompok')
+        ->values()
+        ->all();
 }
 
 it('assigns many pegawai to a WFH group in one action', function () {
@@ -45,13 +63,13 @@ it('assigns many pegawai to a WFH group in one action', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id, $pegawaiB->id],
-            'kelompok' => 'A',
+            'kelompok' => ['A'],
         ])
         ->assertRedirect(route('admin.konfigurasi.index'))
         ->assertSessionHas('success');
 
-    expect($pegawaiA->fresh()->kelompok)->toBe('A')
-        ->and($pegawaiB->fresh()->kelompok)->toBe('A');
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['A'])
+        ->and(kelompokAktifMassal($pegawaiB->fresh()))->toBe(['A']);
 });
 
 it('clears the WFH group of many pegawai in one action', function () {
@@ -60,11 +78,28 @@ it('clears the WFH group of many pegawai in one action', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id],
-            'kelompok' => '',
+            'kelompok' => [],
         ])
         ->assertRedirect(route('admin.konfigurasi.index'));
 
-    expect($pegawaiA->fresh()->kelompok)->toBeNull();
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe([]);
+});
+
+it('keeps past group membership when reassigning', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 09:00:00', 'Asia/Jakarta'));
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'kelompok' => ['A'],
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'));
+
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['A'])
+        ->and($pegawaiA->kelompokWfh()->where('sampai', '2026-12-09')->pluck('kelompok')->all())
+        ->toBe(['B']);
 });
 
 it('rejects the mass assignment without any selected pegawai', function () {
@@ -73,22 +108,22 @@ it('rejects the mass assignment without any selected pegawai', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [],
-            'kelompok' => 'A',
+            'kelompok' => ['A'],
         ])
         ->assertSessionHasErrors('pegawai_ids');
 });
 
-it('rejects a mass assignment destination other than A, B, or empty', function () {
+it('rejects a mass assignment destination outside the configured groups', function () {
     ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
 
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id],
-            'kelompok' => 'C',
+            'kelompok' => ['C'],
         ])
-        ->assertSessionHasErrors('kelompok');
+        ->assertSessionHasErrors('kelompok.0');
 
-    expect($pegawaiA->fresh()->kelompok)->toBe('B');
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['B']);
 });
 
 it('rejects a pegawai id that does not exist', function () {
@@ -97,7 +132,7 @@ it('rejects a pegawai id that does not exist', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [999999],
-            'kelompok' => 'A',
+            'kelompok' => ['A'],
         ])
         ->assertSessionHasErrors('pegawai_ids.0');
 });
@@ -108,11 +143,11 @@ it('forbids a pegawai from using the mass WFH grouping', function () {
     $this->actingAs($pegawaiA->user)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id],
-            'kelompok' => 'A',
+            'kelompok' => ['A'],
         ])
         ->assertRedirect(route('dashboard'));
 
-    expect($pegawaiA->fresh()->kelompok)->toBe('B');
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['B']);
 });
 
 it('shows the mass WFH grouping section on the konfigurasi page', function () {
@@ -131,11 +166,10 @@ it('assigns a pegawai to two WFH groups at once', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id],
-            'kelompok' => 'AB',
+            'kelompok' => ['A', 'B'],
         ])
         ->assertRedirect(route('admin.konfigurasi.index'))
         ->assertSessionHas('success');
 
-    expect($pegawaiA->fresh()->kelompok)->toBe('A')
-        ->and($pegawaiA->fresh()->kelompok_kedua)->toBe('B');
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['A', 'B']);
 });

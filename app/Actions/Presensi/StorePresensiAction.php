@@ -101,6 +101,38 @@ class StorePresensiAction
                     ->first();
 
                 /*
+                 * Shift malam: absen pulang dilakukan setelah tengah malam,
+                 * padahal barisnya tercatat pada tanggal masuk. Bila hari ini
+                 * belum ada baris, cari baris kemarin yang masih terbuka dan
+                 * shift-nya melewati tengah malam.
+                 */
+                if ($presensi === null && $jenis === 'keluar') {
+                    $kandidat = Presensi::query()
+                        ->with('jamKerja')
+                        ->where('id_pegawai', $pegawai->id)
+                        ->where('tgl_presensi', $sekarang->subDay()->toDateString())
+                        ->whereNull('jam_keluar')
+                        ->lockForUpdate()
+                        ->first();
+
+                    $masukKandidat = null;
+                    $pulangKandidat = null;
+
+                    if ($kandidat !== null) {
+                        $masukKandidat = $kandidat->shift_jam_masuk ?? $kandidat->jamKerja?->jam_masuk;
+                        $pulangKandidat = $kandidat->shift_jam_pulang ?? $kandidat->jamKerja?->jam_pulang;
+                    }
+
+                    if (
+                        $masukKandidat !== null
+                        && $pulangKandidat !== null
+                        && $pulangKandidat <= $masukKandidat
+                    ) {
+                        $presensi = $kandidat;
+                    }
+                }
+
+                /*
                  * Shift pulang mengikuti shift yang tercatat saat masuk, bukan
                  * jadwal efektif hari ini (bisa berubah bila admin mengubah
                  * rolling WFH di tengah hari). Shift masuk memakai jadwal efektif.
@@ -151,6 +183,8 @@ class StorePresensiAction
                     return Presensi::create([
                         'id_pegawai' => $pegawai->id,
                         'id_jam_kerja' => $shift->id,
+                        'shift_jam_masuk' => $shift->jam_masuk,
+                        'shift_jam_pulang' => $shift->jam_pulang,
                         'id_pengajuan' => $dlSetengah ? $dlHariIni?->id : null,
                         'tgl_presensi' => $sekarang->toDateString(),
                         'jam_masuk' => $sekarang->format('H:i:s'),
@@ -190,6 +224,9 @@ class StorePresensiAction
                     'jam_keluar' => $sekarang->format('H:i:s'),
                     'foto_keluar' => $pathFoto,
                     'koordinat_keluar' => $koordinat['teks'],
+                    // Lengkapi snapshot untuk baris lama yang belum punya.
+                    'shift_jam_masuk' => $presensi->shift_jam_masuk ?? $shift->jam_masuk,
+                    'shift_jam_pulang' => $presensi->shift_jam_pulang ?? $shift->jam_pulang,
                 ]);
 
                 $presensi->refresh();
@@ -295,18 +332,29 @@ class StorePresensiAction
      */
     private function pastikanDalamRadius(array $koordinat): void
     {
-        $lokasi = ($this->ambilLokasiKantor)();
-        $radius = $lokasi['radius'];
-        $jarak = $this->jarakMeter(
-            $koordinat['latitude'],
-            $koordinat['longitude'],
-            (float) $lokasi['latitude'],
-            (float) $lokasi['longitude'],
-        );
+        $daftarLokasi = ($this->ambilLokasiKantor)();
+        $jarakTerdekat = null;
+        $radiusTerdekat = null;
 
-        if ($jarak > $radius) {
-            throw PresensiException::radius($jarak, $radius);
+        foreach ($daftarLokasi as $lokasi) {
+            $jarak = $this->jarakMeter(
+                $koordinat['latitude'],
+                $koordinat['longitude'],
+                (float) $lokasi->latitude,
+                (float) $lokasi->longitude,
+            );
+
+            if ($jarak <= $lokasi->radius) {
+                return;
+            }
+
+            if ($jarakTerdekat === null || $jarak < $jarakTerdekat) {
+                $jarakTerdekat = $jarak;
+                $radiusTerdekat = $lokasi->radius;
+            }
         }
+
+        throw PresensiException::radius($jarakTerdekat ?? 0.0, $radiusTerdekat ?? 0);
     }
 
     /**

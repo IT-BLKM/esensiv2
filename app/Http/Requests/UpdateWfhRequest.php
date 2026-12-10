@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Actions\Wfh\TentukanShiftEfektifAction;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,7 +26,21 @@ class UpdateWfhRequest extends FormRequest
         return [
             'wfh_aktif' => ['sometimes', 'boolean'],
             'wfh_minggu_acuan' => ['required', 'date_format:Y-m-d'],
-            'wfh_kelompok_acuan' => ['required', Rule::in(TentukanShiftEfektifAction::KELOMPOK)],
+            'wfh_grup' => [
+                'required',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (TentukanShiftEfektifAction::parseGrup(is_string($value) ? $value : null) === []) {
+                        $fail('Daftar kelompok minimal berisi satu kode.');
+                    }
+                },
+            ],
+            'wfh_kelompok_acuan' => [
+                'required',
+                'string',
+                Rule::in(TentukanShiftEfektifAction::parseGrup((string) $this->input('wfh_grup'))),
+            ],
         ];
     }
 
@@ -39,7 +54,9 @@ class UpdateWfhRequest extends FormRequest
             'wfh_minggu_acuan.required' => 'Tanggal acuan minggu wajib diisi.',
             'wfh_minggu_acuan.date_format' => 'Format tanggal acuan harus YYYY-MM-DD.',
             'wfh_kelompok_acuan.required' => 'Kelompok acuan wajib dipilih.',
-            'wfh_kelompok_acuan.in' => 'Kelompok acuan harus A atau B.',
+            'wfh_kelompok_acuan.in' => 'Kelompok acuan harus salah satu dari daftar kelompok.',
+            'wfh_grup.required' => 'Daftar kelompok wajib diisi.',
+            'wfh_grup.max' => 'Daftar kelompok maksimal 100 karakter.',
         ];
     }
 }

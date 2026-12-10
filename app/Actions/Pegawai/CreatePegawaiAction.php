@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pegawai;
 
+use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Models\Pegawai;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -9,23 +10,27 @@ use Illuminate\Support\Facades\DB;
 
 class CreatePegawaiAction
 {
-    public function __construct(private readonly BuatPasswordAwalAction $buatPasswordAwal) {}
+    public function __construct(
+        private readonly BuatPasswordAwalAction $buatPasswordAwal,
+        private readonly TugaskanKelompokWfhMassalAction $tugaskanKelompok,
+    ) {}
 
     /**
      * Buat pegawai dan akun user-nya dalam satu transaksi.
      *
-     * @param  array{nip: string, email: string, nama: string, jabatan: string, tmt?: string|null, kelompok?: string|null, kelompok_kedua?: string|null, aktif?: bool|int|string|null, id_dept: int, no_hp: string, foto?: UploadedFile|null}  $data
+     * @param  array{nip: string, email: string, nama: string, jabatan: string, tmt?: string|null, kelompok?: list<string>|null, aktif?: bool|int|string|null, id_dept: int, no_hp: string, foto?: UploadedFile|null}  $data
      * @return array{pegawai: Pegawai, passwordAwal: string}
      */
     public function __invoke(array $data): array
     {
         $foto = $data['foto'] ?? null;
         $email = $data['email'];
-        unset($data['foto'], $data['email']);
+        $kelompok = (array) ($data['kelompok'] ?? []);
+        unset($data['foto'], $data['email'], $data['kelompok']);
 
         $passwordAwal = ($this->buatPasswordAwal)();
 
-        $pegawai = DB::transaction(function () use ($data, $foto, $email, $passwordAwal): Pegawai {
+        $pegawai = DB::transaction(function () use ($data, $foto, $email, $passwordAwal, $kelompok): Pegawai {
             $user = User::create([
                 'nama' => $data['nama'],
                 'email' => $email,
@@ -43,7 +48,11 @@ class CreatePegawaiAction
                 }
             }
 
-            return Pegawai::create($data);
+            $pegawai = Pegawai::create($data);
+
+            ($this->tugaskanKelompok)([$pegawai->id], $kelompok);
+
+            return $pegawai;
         });
 
         return [
