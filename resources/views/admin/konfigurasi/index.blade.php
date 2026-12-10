@@ -1,12 +1,4 @@
 <x-layouts.admin title="Konfigurasi">
-    @php
-        $latitude = old('latitude', $lokasi['latitude']);
-        $longitude = old('longitude', $lokasi['longitude']);
-        $radiusInput = old('radius', (string) $lokasi['radius']);
-        $radius = (int) $radiusInput;
-        $lokasiSah = is_numeric($latitude) && is_numeric($longitude) && $radius > 0;
-    @endphp
-
     <div class="flex flex-col gap-4">
         <div>
             <h1 class="text-xl font-semibold text-gray-900">Konfigurasi</h1>
@@ -21,93 +13,177 @@
 
         <x-card
             title="Lokasi & radius absen"
-            subtitle="Dipakai server untuk memvalidasi setiap absen. Simpan di sini agar tidak perlu mengubah .env."
+            subtitle="Semua titik terdaftar boleh dipakai absen. Server menerima bila koordinat berada di radius salah satu lokasi."
         >
-            <form method="POST" action="{{ route('admin.konfigurasi.lokasi.update') }}" class="flex flex-col gap-4">
-                @csrf
-                @method('PUT')
-
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                        <label for="latitude" class="block text-sm font-medium text-gray-700">Lintang (latitude)</label>
-                        <input
-                            id="latitude"
-                            name="latitude"
-                            type="number"
-                            step="any"
-                            min="-90"
-                            max="90"
-                            required
-                            value="{{ $latitude }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+            <div class="flex flex-col gap-4">
+                @foreach ($lokasi as $item)
+                    <div class="rounded-md border border-gray-200 p-3">
+                        <form
+                            method="POST"
+                            action="{{ route('admin.konfigurasi.lokasi.update', $item) }}"
+                            class="grid grid-cols-1 gap-3 sm:grid-cols-5 sm:items-end"
                         >
-                        @error('latitude')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                            @csrf
+                            @method('PUT')
 
-                    <div>
-                        <label for="longitude" class="block text-sm font-medium text-gray-700">Bujur (longitude)</label>
-                        <input
-                            id="longitude"
-                            name="longitude"
-                            type="number"
-                            step="any"
-                            min="-180"
-                            max="180"
-                            required
-                            value="{{ $longitude }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        @error('longitude')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
+                            <div>
+                                <label for="nama-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Nama</label>
+                                <input
+                                    id="nama-{{ $item->id }}"
+                                    name="nama"
+                                    type="text"
+                                    required
+                                    maxlength="100"
+                                    value="{{ $item->nama }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                    <div>
-                        <label for="radius" class="block text-sm font-medium text-gray-700">Radius absen (meter)</label>
-                        <input
-                            id="radius"
-                            name="radius"
-                            type="number"
-                            step="1"
-                            min="1"
-                            max="100000"
-                            required
-                            value="{{ $radiusInput }}"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        @error('radius')
-                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-                </div>
+                            <div>
+                                <label for="latitude-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Lintang</label>
+                                <input
+                                    id="latitude-{{ $item->id }}"
+                                    name="latitude"
+                                    type="number"
+                                    step="any"
+                                    min="-90"
+                                    max="90"
+                                    required
+                                    value="{{ $item->latitude }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-xs text-gray-500">
-                        Radius {{ number_format(max($radius, 0), 0, ',', '.') }} m
-                        @if ($radius >= 1000)
-                            ({{ number_format($radius / 1000, 0, ',', '.') }} km)
-                        @endif
-                        · nilai awal diambil dari <code class="rounded bg-gray-100 px-1">config/presensi.php</code>
-                    </p>
+                            <div>
+                                <label for="longitude-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Bujur</label>
+                                <input
+                                    id="longitude-{{ $item->id }}"
+                                    name="longitude"
+                                    type="number"
+                                    step="any"
+                                    min="-180"
+                                    max="180"
+                                    required
+                                    value="{{ $item->longitude }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
 
-                    <div class="flex flex-wrap items-center gap-3">
-                        @if ($lokasiSah)
-                            <a
-                                href="https://www.google.com/maps/search/?api=1&amp;query={{ urlencode((string) $latitude.','.(string) $longitude) }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex items-center gap-1 rounded-md text-sm font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                            <div>
+                                <label for="radius-{{ $item->id }}" class="block text-sm font-medium text-gray-700">Radius (m)</label>
+                                <input
+                                    id="radius-{{ $item->id }}"
+                                    name="radius"
+                                    type="number"
+                                    step="1"
+                                    min="1"
+                                    max="100000"
+                                    required
+                                    value="{{ $item->radius }}"
+                                    class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                                >
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-3">
+                                <a
+                                    href="https://www.google.com/maps/search/?api=1&amp;query={{ urlencode($item->latitude.','.$item->longitude) }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1 rounded-md text-sm font-medium text-brand-700 underline underline-offset-4 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                                >Peta</a>
+                                <x-button type="submit" size="sm">Simpan</x-button>
+                            </div>
+                        </form>
+
+                        @if ($lokasi->count() > 1)
+                            <form
+                                method="POST"
+                                action="{{ route('admin.konfigurasi.lokasi.destroy', $item) }}"
+                                class="mt-2"
+                                onsubmit="return confirm(@js('Hapus lokasi '.$item->nama.'?'));"
                             >
-                                Buka di peta
-                            </a>
+                                @csrf
+                                @method('DELETE')
+                                <x-button type="submit" variant="danger" size="sm">Hapus lokasi</x-button>
+                            </form>
                         @endif
-
-                        <x-button type="submit" size="sm">Simpan lokasi</x-button>
                     </div>
+                @endforeach
+
+                <div class="rounded-md border border-dashed border-gray-300 p-3">
+                    <p class="text-sm font-semibold text-gray-900">Tambah lokasi</p>
+                    <form
+                        method="POST"
+                        action="{{ route('admin.konfigurasi.lokasi.store') }}"
+                        class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-5 sm:items-end"
+                    >
+                        @csrf
+
+                        <div>
+                            <label for="nama_baru" class="block text-sm font-medium text-gray-700">Nama</label>
+                            <input
+                                id="nama_baru"
+                                name="nama"
+                                type="text"
+                                required
+                                maxlength="100"
+                                value="{{ old('nama') }}"
+                                placeholder="Kantor Cabang"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="latitude_baru" class="block text-sm font-medium text-gray-700">Lintang</label>
+                            <input
+                                id="latitude_baru"
+                                name="latitude"
+                                type="number"
+                                step="any"
+                                min="-90"
+                                max="90"
+                                required
+                                value="{{ old('latitude', config('presensi.latitude')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="longitude_baru" class="block text-sm font-medium text-gray-700">Bujur</label>
+                            <input
+                                id="longitude_baru"
+                                name="longitude"
+                                type="number"
+                                step="any"
+                                min="-180"
+                                max="180"
+                                required
+                                value="{{ old('longitude', config('presensi.longitude')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <label for="radius_baru" class="block text-sm font-medium text-gray-700">Radius (m)</label>
+                            <input
+                                id="radius_baru"
+                                name="radius"
+                                type="number"
+                                step="1"
+                                min="1"
+                                max="100000"
+                                required
+                                value="{{ old('radius', config('presensi.radius')) }}"
+                                class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                            >
+                        </div>
+
+                        <div>
+                            <x-button type="submit" size="sm">Tambahkan</x-button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+            </div>
         </x-card>
 
         <x-card

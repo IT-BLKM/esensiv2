@@ -42,11 +42,15 @@ if (root) {
 function mulaiPresensi(root) {
     const bisaAbsen = root.dataset.bisaAbsen === '1';
     const wfh = root.dataset.wfh === '1';
-    const kantor = {
-        latitude: Number(root.dataset.kantorLatitude),
-        longitude: Number(root.dataset.kantorLongitude),
-        radius: Number(root.dataset.kantorRadius),
-    };
+    const daftarKantor = (() => {
+        try {
+            const data = JSON.parse(root.dataset.kantor ?? '[]');
+
+            return Array.isArray(data) ? data : [];
+        } catch {
+            return [];
+        }
+    })();
 
     const video = document.getElementById('video-presensi');
     const placeholder = document.getElementById('placeholder-kamera');
@@ -478,6 +482,14 @@ function mulaiPresensi(root) {
             : `${Math.round(meter)} m`;
     }
 
+    function kantorTerdekat(lokasi) {
+        return daftarKantor.reduce((terbaik, item) => {
+            const jarak = jarakMeter(lokasi, item);
+
+            return terbaik === null || jarak < terbaik.jarak ? { ...item, jarak } : terbaik;
+        }, null);
+    }
+
     function gambarPeta() {
         if (!state.koordinat || !petaEl) {
             return;
@@ -485,8 +497,14 @@ function mulaiPresensi(root) {
 
         try {
             if (!state.peta) {
+                const pusat = kantorTerdekat(state.koordinat) ?? daftarKantor[0];
+
+                if (!pusat) {
+                    return;
+                }
+
                 state.peta = L.map(petaEl, { scrollWheelZoom: false }).setView(
-                    [kantor.latitude, kantor.longitude],
+                    [pusat.latitude, pusat.longitude],
                     16,
                 );
 
@@ -495,10 +513,12 @@ function mulaiPresensi(root) {
                     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
                 }).addTo(state.peta);
 
-                L.circle([kantor.latitude, kantor.longitude], {
-                    radius: kantor.radius,
-                    className: 'peta-radius-kantor',
-                }).addTo(state.peta);
+                daftarKantor.forEach((item) => {
+                    L.circle([item.latitude, item.longitude], {
+                        radius: item.radius,
+                        className: 'peta-radius-kantor',
+                    }).addTo(state.peta).bindTooltip(item.nama ?? 'Kantor');
+                });
             }
 
             if (state.penanda) {
@@ -520,13 +540,17 @@ function mulaiPresensi(root) {
                 ).addTo(state.peta);
             }
 
-            state.peta.fitBounds(
-                L.latLngBounds([
-                    [kantor.latitude, kantor.longitude],
-                    [state.koordinat.latitude, state.koordinat.longitude],
-                ]),
-                { padding: [24, 24], maxZoom: 18 },
-            );
+            const pusat = kantorTerdekat(state.koordinat) ?? daftarKantor[0];
+
+            if (pusat) {
+                state.peta.fitBounds(
+                    L.latLngBounds([
+                        [pusat.latitude, pusat.longitude],
+                        [state.koordinat.latitude, state.koordinat.longitude],
+                    ]),
+                    { padding: [24, 24], maxZoom: 18 },
+                );
+            }
         } catch (error) {
             petaEl.classList.add('hidden');
             tampilkan(pesanLokasi, 'Peta tidak bisa dimuat. Indikator teks tetap tersedia.');
@@ -568,15 +592,18 @@ function mulaiPresensi(root) {
                 state.akurasi = posisi.coords.accuracy;
                 state.lokasiSiap = true;
 
-                const jarak = jarakMeter(state.koordinat, kantor);
-                const dalamRadius = jarak <= kantor.radius;
+                const terdekat = kantorTerdekat(state.koordinat);
+                const jarak = terdekat?.jarak ?? 0;
+                const dalamRadius = terdekat !== null && jarak <= terdekat.radius;
 
                 if (teksKoordinat) {
                     teksKoordinat.textContent = `${state.koordinat.latitude.toFixed(6)}, ${state.koordinat.longitude.toFixed(6)}`;
                 }
 
                 if (teksJarak) {
-                    teksJarak.textContent = `${formatJarak(jarak)} (radius ${formatJarak(kantor.radius)})`;
+                    teksJarak.textContent = terdekat
+                        ? `${formatJarak(jarak)} (radius ${formatJarak(terdekat.radius)})`
+                        : 'Lokasi kantor belum diatur';
                 }
 
                 if (teksAkurasi) {

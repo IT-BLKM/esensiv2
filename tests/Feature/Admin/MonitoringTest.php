@@ -92,7 +92,8 @@ it('shows today attendance with employee, department, shift, coordinates, and ma
         ->assertSee('-2.913900,104.695100')
         ->assertSee('id="halaman-monitoring"', false)
         ->assertSee('id="peta-monitoring"', false)
-        ->assertSee('data-kantor-latitude="-2.9138085845944"', false)
+        ->assertSee('data-kantor=', false)
+        ->assertSee('"latitude":-2.91380858459444')
         ->assertSee('data-fokus-presensi="'.$presensi->id.'"', false)
         ->assertSee('"jenis":"masuk"', false)
         ->assertSee('"jenis":"keluar"', false);

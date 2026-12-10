@@ -45,11 +45,12 @@ class MonitoringController extends Controller
             'labelTanggal' => CarbonImmutable::parse($tanggal)
                 ->locale('id')
                 ->translatedFormat('l, d F Y'),
-            'kantor' => [
-                'latitude' => (float) $lokasi['latitude'],
-                'longitude' => (float) $lokasi['longitude'],
-                'radius' => $lokasi['radius'],
-            ],
+            'kantorJson' => $lokasi->map(fn ($kantor): array => [
+                'latitude' => (float) $kantor->latitude,
+                'longitude' => (float) $kantor->longitude,
+                'radius' => (int) $kantor->radius,
+                'nama' => $kantor->nama,
+            ])->values()->toJson(),
         ]);
     }
 }

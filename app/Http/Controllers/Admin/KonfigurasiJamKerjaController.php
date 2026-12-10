@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\KonfigurasiJamKerja\UpdateKonfigurasiJamKerjaAction;
 use App\Actions\Pengaturan\AmbilLokasiKantorAction;
+use App\Actions\Pengaturan\HapusLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPengaturanWfhAction;
@@ -17,6 +18,7 @@ use App\Http\Requests\UpdatePolaWfhRequest;
 use App\Http\Requests\UpdateWfhRequest;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
+use App\Models\LokasiKantor;
 use App\Models\Pegawai;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -69,14 +71,41 @@ class KonfigurasiJamKerjaController extends Controller
 
     public function updateLokasi(
         UpdateLokasiKantorRequest $request,
+        LokasiKantor $lokasiKantor,
         SimpanLokasiKantorAction $simpan,
     ): RedirectResponse {
         $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
 
-        $simpan($request->validated());
+        $simpan($request->validated(), $lokasiKantor);
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', 'Lokasi dan radius kantor berhasil disimpan.');
+    }
+
+    public function storeLokasi(
+        UpdateLokasiKantorRequest $request,
+        SimpanLokasiKantorAction $simpan,
+    ): RedirectResponse {
+        $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
+
+        $lokasi = $simpan($request->validated());
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', "Lokasi {$lokasi->nama} berhasil ditambahkan.");
+    }
+
+    public function destroyLokasi(
+        LokasiKantor $lokasiKantor,
+        HapusLokasiKantorAction $hapus,
+    ): RedirectResponse {
+        $this->authorize('updateLokasi', KonfigurasiJamKerja::class);
+
+        $berhasil = $hapus($lokasiKantor);
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with($berhasil ? 'success' : 'error', $berhasil
+                ? 'Lokasi kantor berhasil dihapus.'
+                : 'Lokasi terakhir tidak boleh dihapus.');
     }
 
     public function updateWfh(

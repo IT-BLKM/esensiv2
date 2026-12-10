@@ -4,6 +4,7 @@ use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
+use App\Models\LokasiKantor;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use App\Models\Pengaturan;
@@ -30,6 +31,15 @@ beforeEach(function () {
         'presensi.longitude' => '104.69505610526285',
         'presensi.radius' => 2500,
         'presensi.zona_waktu' => 'Asia/Jakarta',
+    ]);
+
+    // Lokasi kantor dibaca dari tabel, bukan config; samakan dengan config uji.
+    LokasiKantor::query()->delete();
+    LokasiKantor::factory()->create([
+        'nama' => 'Kantor Uji',
+        'latitude' => '-2.91380858459444',
+        'longitude' => '104.69505610526285',
+        'radius' => 2500,
     ]);
 });
 
@@ -255,9 +265,7 @@ it('keeps the radius check for the group that is not WFH', function () {
 });
 
 it('uses the radius saved by the admin instead of the config fallback', function () {
-    Pengaturan::simpan('lokasi_latitude', '-2.91380858459444');
-    Pengaturan::simpan('lokasi_longitude', '104.69505610526285');
-    Pengaturan::simpan('lokasi_radius', '1');
+    LokasiKantor::query()->update(['radius' => 1]);
 
     [$user, $pegawai] = akunStorePresensi();
     jadwalkanStorePresensi($pegawai, shiftStorePresensi());

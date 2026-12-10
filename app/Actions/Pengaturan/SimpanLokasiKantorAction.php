@@ -2,23 +2,31 @@
 
 namespace App\Actions\Pengaturan;
 
-use App\Models\Pengaturan;
-use Illuminate\Support\Facades\DB;
+use App\Models\LokasiKantor;
 
 /**
- * Simpan titik kantor dan radius absen dari form admin.
+ * Tambah atau ubah satu titik kantor dari form admin.
  */
 class SimpanLokasiKantorAction
 {
     /**
-     * @param  array{latitude: string, longitude: string, radius: int|string}  $data
+     * @param  array{nama: string, latitude: string|float|int, longitude: string|float|int, radius: int|string}  $data
      */
-    public function __invoke(array $data): void
+    public function __invoke(array $data, ?LokasiKantor $lokasi = null): LokasiKantor
     {
-        DB::transaction(function () use ($data): void {
-            Pengaturan::simpan('lokasi_latitude', (string) $data['latitude']);
-            Pengaturan::simpan('lokasi_longitude', (string) $data['longitude']);
-            Pengaturan::simpan('lokasi_radius', (string) $data['radius']);
-        });
+        $nilai = [
+            'nama' => trim($data['nama']),
+            'latitude' => (string) $data['latitude'],
+            'longitude' => (string) $data['longitude'],
+            'radius' => (int) $data['radius'],
+        ];
+
+        if ($lokasi === null) {
+            return LokasiKantor::query()->create($nilai);
+        }
+
+        $lokasi->update($nilai);
+
+        return $lokasi->refresh();
     }
 }

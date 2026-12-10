@@ -15,11 +15,16 @@ const pesanEl = document.getElementById('pesan-peta-monitoring');
 const dataEl = document.getElementById('data-monitoring');
 
 if (root && petaEl) {
-    const kantor = {
-        latitude: Number(root.dataset.kantorLatitude),
-        longitude: Number(root.dataset.kantorLongitude),
-        radius: Number(root.dataset.kantorRadius),
-    };
+    const daftarKantor = (() => {
+        try {
+            const data = JSON.parse(root.dataset.kantor ?? '[]');
+
+            return Array.isArray(data) ? data : [];
+        } catch {
+            return [];
+        }
+    })();
+    const kantorUtama = daftarKantor[0] ?? { latitude: 0, longitude: 0, radius: 0 };
 
     let titik = [];
 
@@ -100,7 +105,7 @@ if (root && petaEl) {
     function gambarPeta() {
         try {
             peta = L.map(petaEl, { scrollWheelZoom: false }).setView(
-                [kantor.latitude, kantor.longitude],
+                [kantorUtama.latitude, kantorUtama.longitude],
                 16,
             );
 
@@ -109,12 +114,14 @@ if (root && petaEl) {
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             }).addTo(peta);
 
-            if (kantor.radius > 0) {
-                L.circle([kantor.latitude, kantor.longitude], {
-                    radius: kantor.radius,
-                    className: 'peta-radius-kantor',
-                }).addTo(peta);
-            }
+            daftarKantor.forEach((kantor) => {
+                if (kantor.radius > 0) {
+                    L.circle([kantor.latitude, kantor.longitude], {
+                        radius: kantor.radius,
+                        className: 'peta-radius-kantor',
+                    }).addTo(peta).bindTooltip(kantor.nama ?? 'Kantor');
+                }
+            });
 
             const batas = [];
 
@@ -152,7 +159,7 @@ if (root && petaEl) {
             if (batas.length > 0) {
                 peta.fitBounds(batas, { padding: [24, 24], maxZoom: 18 });
             } else {
-                peta.setView([kantor.latitude, kantor.longitude], 16);
+                peta.setView([kantorUtama.latitude, kantorUtama.longitude], 16);
             }
 
             document.querySelectorAll('[data-fokus-presensi]').forEach((tombol) => {

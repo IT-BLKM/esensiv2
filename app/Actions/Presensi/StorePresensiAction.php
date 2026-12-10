@@ -332,18 +332,29 @@ class StorePresensiAction
      */
     private function pastikanDalamRadius(array $koordinat): void
     {
-        $lokasi = ($this->ambilLokasiKantor)();
-        $radius = $lokasi['radius'];
-        $jarak = $this->jarakMeter(
-            $koordinat['latitude'],
-            $koordinat['longitude'],
-            (float) $lokasi['latitude'],
-            (float) $lokasi['longitude'],
-        );
+        $daftarLokasi = ($this->ambilLokasiKantor)();
+        $jarakTerdekat = null;
+        $radiusTerdekat = null;
 
-        if ($jarak > $radius) {
-            throw PresensiException::radius($jarak, $radius);
+        foreach ($daftarLokasi as $lokasi) {
+            $jarak = $this->jarakMeter(
+                $koordinat['latitude'],
+                $koordinat['longitude'],
+                (float) $lokasi->latitude,
+                (float) $lokasi->longitude,
+            );
+
+            if ($jarak <= $lokasi->radius) {
+                return;
+            }
+
+            if ($jarakTerdekat === null || $jarak < $jarakTerdekat) {
+                $jarakTerdekat = $jarak;
+                $radiusTerdekat = $lokasi->radius;
+            }
         }
+
+        throw PresensiException::radius($jarakTerdekat ?? 0.0, $radiusTerdekat ?? 0);
     }
 
     /**
