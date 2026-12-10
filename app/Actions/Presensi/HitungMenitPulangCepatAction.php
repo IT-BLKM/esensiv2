@@ -31,8 +31,9 @@ class HitungMenitPulangCepatAction
         }
 
         $shift = $presensi->jamKerja;
+        $jamPulang = $presensi->shift_jam_pulang ?? $shift?->jam_pulang;
 
-        if (! $shift instanceof JamKerja || $shift->jam_pulang === null || $shift->jam_pulang === '') {
+        if (! $shift instanceof JamKerja || $jamPulang === null || $jamPulang === '') {
             return 0;
         }
 
@@ -52,7 +53,7 @@ class HitungMenitPulangCepatAction
             return 0;
         }
 
-        $batasPulang = Carbon::parse($shift->jam_pulang);
+        $batasPulang = Carbon::parse($jamPulang);
         $jamKeluar = Carbon::parse($presensi->jam_keluar);
 
         if ($jamKeluar->gte($batasPulang)) {

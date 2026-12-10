@@ -80,6 +80,33 @@ it('classifies lateness tiers at their boundaries', function (string $jamMasuk, 
     'telat 90 menit' => ['09:00:00', 'TL3', 2.5, 90],
 ]);
 
+it('uses the shift snapshot when the master shift changes', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftTunjangan();
+    $presensi = presensiTunjangan($pegawai, $shift, '2026-11-02', '07:50:00', '16:00:00');
+
+    $presensi->update([
+        'shift_jam_masuk' => '07:30:00',
+        'shift_jam_pulang' => '16:00:00',
+    ]);
+
+    // Master shift diubah setelah absen: laporan historis tidak boleh ikut berubah.
+    $shift->update([
+        'jam_masuk' => '08:00:00',
+        'jam_pulang' => '15:00:00',
+    ]);
+
+    $hasil = app(HitungPotonganTunjanganKinerjaAction::class)(
+        $pegawai,
+        CarbonImmutable::parse('2026-11-02'),
+        CarbonImmutable::parse('2026-11-02'),
+    );
+
+    expect($hasil['baris'][0]['menitTerlambat'])->toBe(20)
+        ->and($hasil['baris'][0]['levelTl'])->toBe('TL1')
+        ->and($hasil['baris'][0]['levelPsw'])->toBeNull();
+});
+
 it('classifies early leave tiers at their boundaries', function (string $jamKeluar, ?string $level, float $persen, int $menit) {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftTunjangan();

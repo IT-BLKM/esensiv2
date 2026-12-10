@@ -73,6 +73,12 @@ class ImportDataLamaAction
     /** @var array<string, int> kode jam kerja → id */
     private array $jamKerjaId = [];
 
+    /** @var array<int, string|null> id jam kerja → jam masuk (snapshot presensi) */
+    private array $jamMasukShift = [];
+
+    /** @var array<int, string|null> id jam kerja → jam pulang (snapshot presensi) */
+    private array $jamPulangShift = [];
+
     /** @var array<string, int> kode cuti → id */
     private array $cutiId = [];
 
@@ -796,13 +802,17 @@ class ImportDataLamaAction
             }
 
             if (! $this->dryRun) {
+                // Shift hanya bermakna untuk baris hadir; non-hadir (cuti/sakit/dl)
+                // tidak boleh membawa id_jam_kerja (lihat docs/database-design.md).
+                $idJamKerja = $baris['status'] === 'hadir'
+                    ? ($this->jamKerjaId[$baris['kode_jam']] ?? null)
+                    : null;
+
                 DB::table('presensi')->insert([
                     'id_pegawai' => $this->pegawaiId[$baris['nip']],
-                    // Shift hanya bermakna untuk baris hadir; non-hadir (cuti/sakit/dl)
-                    // tidak boleh membawa id_jam_kerja (lihat docs/database-design.md).
-                    'id_jam_kerja' => $baris['status'] === 'hadir'
-                        ? ($this->jamKerjaId[$baris['kode_jam']] ?? null)
-                        : null,
+                    'id_jam_kerja' => $idJamKerja,
+                    'shift_jam_masuk' => $idJamKerja === null ? null : ($this->jamMasukShift[$idJamKerja] ?? null),
+                    'shift_jam_pulang' => $idJamKerja === null ? null : ($this->jamPulangShift[$idJamKerja] ?? null),
                     'id_pengajuan' => $baris['id_pengajuan'],
                     'tgl_presensi' => $baris['tgl'],
                     'jam_masuk' => $baris['jam_masuk'],
@@ -986,6 +996,11 @@ class ImportDataLamaAction
         $this->jamKerjaId = DB::table('jam_kerja')->pluck('id', 'kode')
             ->mapWithKeys(fn (int $id, string $kode): array => [strtoupper($kode) => $id])
             ->all();
+
+        foreach (DB::table('jam_kerja')->get(['id', 'jam_masuk', 'jam_pulang']) as $shift) {
+            $this->jamMasukShift[(int) $shift->id] = $shift->jam_masuk === null ? null : (string) $shift->jam_masuk;
+            $this->jamPulangShift[(int) $shift->id] = $shift->jam_pulang === null ? null : (string) $shift->jam_pulang;
+        }
         $this->cutiId = DB::table('cuti')->pluck('id', 'kode')->all();
         $this->pegawaiId = DB::table('pegawai')->pluck('id', 'nip')->all();
         $this->adaUser = DB::table('user')->pluck('id', 'email')->all();
@@ -1165,6 +1180,8 @@ class ImportDataLamaAction
         $this->waktu = now()->toDateTimeString();
         $this->deptId = [];
         $this->jamKerjaId = [];
+        $this->jamMasukShift = [];
+        $this->jamPulangShift = [];
         $this->cutiId = [];
         $this->pegawaiId = [];
         $this->userId = [];

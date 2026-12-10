@@ -40,6 +40,8 @@ class Presensi extends Model
     protected $fillable = [
         'id_pegawai',
         'id_jam_kerja',
+        'shift_jam_masuk',
+        'shift_jam_pulang',
         'id_pengajuan',
         'tgl_presensi',
         'jam_masuk',

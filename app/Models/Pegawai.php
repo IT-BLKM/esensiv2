@@ -94,6 +94,11 @@ class Pegawai extends Model
         return $bagian === [] ? 'kurang dari 1 bulan' : implode(' ', $bagian);
     }
 
+    /**
+     * Akun login milik pegawai.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

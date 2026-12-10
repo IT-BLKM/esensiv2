@@ -151,6 +151,8 @@ class StorePresensiAction
                     return Presensi::create([
                         'id_pegawai' => $pegawai->id,
                         'id_jam_kerja' => $shift->id,
+                        'shift_jam_masuk' => $shift->jam_masuk,
+                        'shift_jam_pulang' => $shift->jam_pulang,
                         'id_pengajuan' => $dlSetengah ? $dlHariIni?->id : null,
                         'tgl_presensi' => $sekarang->toDateString(),
                         'jam_masuk' => $sekarang->format('H:i:s'),
@@ -190,6 +192,9 @@ class StorePresensiAction
                     'jam_keluar' => $sekarang->format('H:i:s'),
                     'foto_keluar' => $pathFoto,
                     'koordinat_keluar' => $koordinat['teks'],
+                    // Lengkapi snapshot untuk baris lama yang belum punya.
+                    'shift_jam_masuk' => $presensi->shift_jam_masuk ?? $shift->jam_masuk,
+                    'shift_jam_pulang' => $presensi->shift_jam_pulang ?? $shift->jam_pulang,
                 ]);
 
                 $presensi->refresh();

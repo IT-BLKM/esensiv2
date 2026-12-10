@@ -48,8 +48,9 @@ class HitungBatasAkhirPulangAction
         }
 
         $menitTerlambat = ($this->hitungMenitTerlambat)($presensi);
+        $jamPulang = $presensi->shift_jam_pulang ?? $shift->jam_pulang;
 
-        return $this->waktu((string) $presensi->tgl_presensi, (string) $shift->jam_pulang)
+        return $this->waktu((string) $presensi->tgl_presensi, (string) $jamPulang)
             ->addMinutes($menitTerlambat)
             ->addMinutes(self::TOLERANSI_AKHIR_MENIT);
     }
@@ -91,8 +92,9 @@ class HitungBatasAkhirPulangAction
     private function shiftDinilai(Presensi $presensi, ?JamKerja $shift): ?JamKerja
     {
         $shift ??= $presensi->jamKerja;
+        $jamPulang = $presensi->shift_jam_pulang ?? $shift?->jam_pulang;
 
-        if (! $shift instanceof JamKerja || $shift->jam_pulang === null || $shift->jam_pulang === '') {
+        if (! $shift instanceof JamKerja || $jamPulang === null || $jamPulang === '') {
             return null;
         }
 

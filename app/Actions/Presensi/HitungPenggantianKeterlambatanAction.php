@@ -63,8 +63,9 @@ class HitungPenggantianKeterlambatanAction
         }
 
         $shift ??= $presensi->jamKerja;
+        $jamPulang = $presensi->shift_jam_pulang ?? $shift?->jam_pulang;
 
-        if ($shift === null || $shift->jam_pulang === null || $shift->jam_pulang === '') {
+        if ($shift === null || $jamPulang === null || $jamPulang === '') {
             return null;
         }
 
@@ -83,7 +84,7 @@ class HitungPenggantianKeterlambatanAction
         }
 
         $tanggal = (string) $presensi->tgl_presensi;
-        $jamMulai = (string) $shift->jam_pulang;
+        $jamMulai = (string) $jamPulang;
         $pulangShift = $this->waktu($tanggal, $jamMulai);
         $bisaDiganti = $menitTerlambat <= self::MAKS_MENIT_DIGANTI;
 
@@ -93,7 +94,7 @@ class HitungPenggantianKeterlambatanAction
          * tidak pernah bisa dipenuhi hanya karena selisih detik akan terasa
          * tidak adil dan tidak cocok dengan menit yang ditampilkan.
          */
-        $batasMasuk = $this->waktu($tanggal, (string) $shift->jam_masuk);
+        $batasMasuk = $this->waktu($tanggal, (string) ($presensi->shift_jam_masuk ?? $shift->jam_masuk));
         $masuk = $this->waktu($tanggal, (string) $presensi->jam_masuk);
         $terlambatDetik = max(0, $masuk->getTimestamp() - $batasMasuk->getTimestamp());
         $menitTarget = intdiv($terlambatDetik, 60);

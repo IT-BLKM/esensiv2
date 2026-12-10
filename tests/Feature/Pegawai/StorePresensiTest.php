@@ -113,6 +113,8 @@ it('stores the masuk row and a private photo when inside the radius', function (
         ->and($presensi->jam_keluar)->toBeNull()
         ->and($presensi->status)->toBe('hadir')
         ->and($presensi->id_jam_kerja)->not->toBeNull()
+        ->and($presensi->shift_jam_masuk)->toBe('07:30:00')
+        ->and($presensi->shift_jam_pulang)->toBe('16:00:00')
         ->and($presensi->koordinat_masuk)->toBe(koordinatDalamPresensi())
         ->and($presensi->foto_masuk)->toStartWith('presensi/')
         ->and($presensi->foto_masuk)->not->toContain($pegawai->nip);
