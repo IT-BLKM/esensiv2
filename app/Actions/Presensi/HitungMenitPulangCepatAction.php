@@ -59,8 +59,9 @@ class HitungMenitPulangCepatAction
             return 0;
         }
 
-        // Dibulatkan ke atas: pulang 30 detik lebih awal tetap tercatat 1 menit.
-        return (int) ceil(($batasPulang->getTimestamp() - $jamKeluar->getTimestamp()) / 60);
+        // Detik dibuang: pulang 15:59:56 masih dianggap 15:59, yaitu 1 menit
+        // lebih awal; kurang dari satu menit tidak dihitung PSW.
+        return intdiv($batasPulang->getTimestamp() - $jamKeluar->getTimestamp(), 60);
     }
 
     /**

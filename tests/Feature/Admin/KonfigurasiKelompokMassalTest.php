@@ -124,3 +124,18 @@ it('shows the mass WFH grouping section on the konfigurasi page', function () {
         ->assertSee('Kelompok WFH pegawai')
         ->assertSee('Pilih semua pegawai');
 });
+
+it('assigns a pegawai to two WFH groups at once', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'kelompok' => 'AB',
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    expect($pegawaiA->fresh()->kelompok)->toBe('A')
+        ->and($pegawaiA->fresh()->kelompok_kedua)->toBe('B');
+});

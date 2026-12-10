@@ -171,3 +171,16 @@ it('refuses matrix access for a user without laporan permission', function () {
     expect(fn () => app(LaporanSemuaPegawaiAction::class)($user, 11, 2026))
         ->toThrow(AuthorizationException::class);
 });
+
+it('excludes inactive pegawai from the report', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    shiftMatriksLaporan();
+    $aktif = Pegawai::factory()->create(['nama' => 'Pegawai Aktif']);
+    $nonaktif = Pegawai::factory()->create(['nama' => 'Pegawai Nonaktif', 'aktif' => false]);
+
+    $hasil = app(LaporanSemuaPegawaiAction::class)($admin, 11, 2026);
+    $ids = collect($hasil['baris'])->pluck('id')->all();
+
+    expect($ids)->toContain($aktif->id)
+        ->not->toContain($nonaktif->id);
+});

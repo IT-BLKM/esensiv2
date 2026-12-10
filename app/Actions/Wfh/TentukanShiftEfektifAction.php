@@ -58,9 +58,12 @@ class TentukanShiftEfektifAction
             return $shiftTerjadwal;
         }
 
-        $kelompok = $pegawai->kelompok;
+        $kelompok = array_values(array_filter(
+            [$pegawai->kelompok, $pegawai->kelompok_kedua],
+            fn (mixed $nilai): bool => is_string($nilai) && in_array($nilai, self::KELOMPOK, true),
+        ));
 
-        if (! is_string($kelompok) || ! in_array($kelompok, self::KELOMPOK, true)) {
+        if ($kelompok === []) {
             return $shiftTerjadwal;
         }
 
@@ -76,7 +79,7 @@ class TentukanShiftEfektifAction
             return $shiftTerjadwal;
         }
 
-        return $this->kelompokWfh($tanggal) === $kelompok ? $wfh : $kantor;
+        return in_array($this->kelompokWfh($tanggal), $kelompok, true) ? $wfh : $kantor;
     }
 
     public function rollingAktif(): bool

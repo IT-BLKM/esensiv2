@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\Carbon;
 use Database\Factories\PegawaiFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +33,8 @@ class Pegawai extends Model
         'jabatan',
         'tmt',
         'kelompok',
+        'kelompok_kedua',
+        'aktif',
         'foto',
         'no_hp',
     ];
@@ -43,7 +46,20 @@ class Pegawai extends Model
     {
         return [
             'tmt' => 'date',
+            'aktif' => 'boolean',
         ];
+    }
+
+    /**
+     * Hanya pegawai aktif. Dipakai seluruh query rekap/laporan agar pegawai
+     * yang sudah tidak aktif tidak ikut dihitung.
+     *
+     * @param  Builder<Pegawai>  $query
+     * @return Builder<Pegawai>
+     */
+    public function scopeAktif(Builder $query): Builder
+    {
+        return $query->where('aktif', true);
     }
 
     /**

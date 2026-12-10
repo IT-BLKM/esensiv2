@@ -52,9 +52,12 @@ class HitungMenitTerlambatAction
             return 0;
         }
 
-        // Dibulatkan ke atas: terlambat 30 detik tetap tercatat 1 menit,
-        // supaya jumlah hari terlambat dan total menit tidak saling bertentangan.
-        return (int) ceil($selisihDetik / 60);
+        /*
+         * Detik dibuang, bukan dibulatkan: 07:30:56 masih dianggap 07:30
+         * (tidak terlambat), 08:00:59 masih 30 menit (TL1), dan 08:01:00
+         * baru 31 menit (TL2).
+         */
+        return intdiv($selisihDetik, 60);
     }
 
     /**

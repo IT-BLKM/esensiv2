@@ -119,6 +119,8 @@ Aturan penting:
 - Foto disimpan di disk privat (`storage/app/private/...`) dan hanya disajikan lewat
   route ter-auth `PresensiFotoController`.
 - Keterlambatan dibandingkan dengan `jam_masuk` shift hari itu, bukan jam hardcode.
+- Semua konversi durasi ke menit membuang detik: `07:30:56` masih `07:30`
+  (tidak terlambat) dan `08:01:00` baru masuk menit ke-31.
 - Zona waktu tanggal absensi = `config('presensi.zona_waktu')` (Asia/Jakarta), sementara
   aplikasi berjalan UTC.
 
@@ -139,7 +141,8 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
 - Hari libur nasional: `hari_libur`; dipakai `DaftarHariKerjaAction` dan rekap.
 - **WFH bergilir** (`app/Actions/Wfh/`): admin mengaktifkan rolling, mengisi minggu
   acuan, lalu menugaskan pegawai ke kelompok A/B. Pada minggu giliran, shift efektif
-  menjadi `JWFH`; di luar giliran `JK02` (kantor). Shift yang sengaja diabaikan
+  menjadi `JWFH`; di luar giliran `JK02` (kantor). Pegawai yang menempati **dua
+  kelompok** (`kelompok` + `kelompok_kedua`) selalu WFH. Shift yang sengaja diabaikan
   (mis. `JK03`) tidak pernah ditimpa.
 - Konfigurasi disimpan di `pengaturan` (key-value), dibaca lewat
   `AmbilPengaturanWfhAction` dan ditulis lewat `SimpanPengaturanWfhAction`.
@@ -283,6 +286,8 @@ Detail kolom dan index: [`database-design.md`](database-design.md).
 6. Jangan menaruh aturan bisnis di Blade → Action.
 7. Semua tanggal absensi memakai zona waktu kantor, bukan `now()` UTC mentah.
 8. Semua mutasi yang menyentuh lebih dari satu tabel dibungkus transaksi.
+9. Pegawai nonaktif (`pegawai.aktif = false`) tidak ikut rekap/laporan; query
+   laporan wajib memakai scope `Pegawai::aktif()`.
 
 ---
 

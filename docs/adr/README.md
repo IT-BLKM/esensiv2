@@ -27,3 +27,5 @@ alasannya.
 | [0010](0010-zona-waktu-kantor.md) | Aplikasi UTC, tanggal absensi memakai zona kantor | Diterima |
 | [0011](0011-wfh-bergilir.md) | WFH bergilir per kelompok, lewat shift efektif | Diterima |
 | [0012](0012-deployment-hostinger-scheduler-cron.md) | Deploy shared hosting + scheduler lewat cron | Diterima |
+| [0013](0013-wfh-dua-kelompok.md) | Pegawai bisa berada di dua kelompok WFH | Diterima |
+| [0014](0014-pegawai-nonaktif-dari-laporan.md) | Pegawai nonaktif dikecualikan dari laporan | Diterima |

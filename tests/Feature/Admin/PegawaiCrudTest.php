@@ -187,6 +187,20 @@ it('creates a pegawai without a photo', function () {
     expect(Pegawai::firstOrFail()->foto)->toBeNull();
 });
 
+it('marks a pegawai as inactive from the edit form', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $pegawai = pegawaiUntukCrud();
+
+    $this->actingAs($admin)->put(route('admin.pegawai.update', $pegawai), [
+        ...dataPegawaiValid($pegawai->departemen),
+        'aktif' => '0',
+    ])
+        ->assertRedirect(route('admin.pegawai.index'))
+        ->assertSessionHasNoErrors();
+
+    expect($pegawai->fresh()->aktif)->toBeFalse();
+});
+
 it('stores the TMT on create and update but rejects a TMT in the future', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $departemen = departemenUntukPegawai();

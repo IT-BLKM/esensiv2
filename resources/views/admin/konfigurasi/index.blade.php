@@ -232,8 +232,10 @@
                                 <span class="font-medium text-gray-900">{{ $pegawai->nama }}</span>
                                 <span class="text-xs text-gray-500"> · {{ $pegawai->nip }}</span>
                             </span>
-                            @if ($pegawai->kelompok)
-                                <x-badge variant="brand">Kelompok {{ $pegawai->kelompok }}</x-badge>
+                            @if ($pegawai->kelompok || $pegawai->kelompok_kedua)
+                                <x-badge variant="brand">
+                                    Kelompok {{ implode(' + ', array_filter([$pegawai->kelompok, $pegawai->kelompok_kedua])) }}
+                                </x-badge>
                             @else
                                 <span class="text-xs text-gray-400">Belum berkelompok</span>
                             @endif
@@ -254,6 +256,7 @@
                         >
                             <option value="A" @selected(old('kelompok') === 'A')>Kelompok A</option>
                             <option value="B" @selected(old('kelompok') === 'B')>Kelompok B</option>
+                            <option value="AB" @selected(old('kelompok') === 'AB')>Kelompok A + B (selalu WFH)</option>
                             <option value="" @selected(old('kelompok') === '')>Kosongkan kelompok</option>
                         </select>
                     </div>
