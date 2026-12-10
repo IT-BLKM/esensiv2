@@ -2,13 +2,18 @@
 
 namespace App\Actions\Pegawai;
 
+use App\Actions\Keamanan\CabutSesiPenggunaAction;
 use App\Models\Pegawai;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class UpdatePegawaiAction
 {
+    public function __construct(
+        private readonly CabutSesiPenggunaAction $cabutSesi,
+    ) {}
     /**
      * Perbarui pegawai, sinkronkan nama/email user, dan ganti foto bila diunggah.
      * Password tidak pernah disentuh oleh update biasa.
@@ -47,6 +52,14 @@ class UpdatePegawaiAction
 
         if (is_string($fotoPath) && $fotoLama !== null) {
             Storage::disk('public')->delete($fotoLama);
+        }
+
+        /*
+         * Menonaktifkan pegawai langsung mengeluarkan sesi yang masih aktif,
+         * bukan hanya mencegah login berikutnya.
+         */
+        if (! $pegawai->aktif && $pegawai->user !== null) {
+            ($this->cabutSesi)($pegawai->user);
         }
 
         return $pegawai->refresh();

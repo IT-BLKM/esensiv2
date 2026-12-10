@@ -69,6 +69,22 @@ it('authenticates a pegawai by NIP and redirects to the dashboard', function () 
     $this->assertAuthenticatedAs($user);
 });
 
+it('rejects an inactive pegawai even with the correct password', function () {
+    $user = User::factory()->create(['password' => 'rahasia123']);
+    Pegawai::factory()->create([
+        'user_id' => $user->id,
+        'nip' => '199302032022032088',
+        'aktif' => false,
+    ]);
+
+    $this->post(route('login.store'), [
+        'identitas' => '199302032022032088',
+        'password' => 'rahasia123',
+    ])->assertSessionHasErrors('identitas');
+
+    $this->assertGuest();
+});
+
 it('rejects an unknown NIP with a generic error message', function () {
     $this->post(route('login.store'), [
         'identitas' => '000000000000000000',
