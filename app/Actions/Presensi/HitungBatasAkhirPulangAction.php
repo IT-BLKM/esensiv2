@@ -2,6 +2,7 @@
 
 namespace App\Actions\Presensi;
 
+use App\Actions\Pengaturan\AmbilBatasAkhirPulangAction;
 use App\Models\JamKerja;
 use App\Models\Pengajuan;
 use App\Models\Presensi;
@@ -11,9 +12,14 @@ use Carbon\CarbonImmutable;
  * Satu-satunya tempat menentukan batas akhir absen pulang dan penerapan
  * PSW4 (issue #159):
  *
- * - Batas akhir pulang = target pulang (jam_pulang + menit keterlambatan)
- *   + 60 menit; tanpa keterlambatan batasnya jam_pulang + 60 menit.
- * - PSW4 (langsung, tidak bertingkat) bila absen pulang melewati batas itu,
+ * - Batas dasar = target pulang (jam_pulang + menit keterlambatan) + 60 menit;
+ *   tanpa keterlambatan batasnya jam_pulang + 60 menit.
+ * - Admin dapat menetapkan batas jam terakhir absen pulang (HH:MM). Bila
+ *   batas itu lebih lambat dari batas dasar, absen pulang setelah target + 1
+ *   jam tetap tidak dinilai PSW4 selama belum melewati batas tersebut
+ *   (mis. karena lembur). Batas mengikuti tanggal jam pulang shift, sehingga
+ *   shift malam memakai tanggal H+1.
+ * - PSW4 (langsung, tidak bertingkat) bila absen pulang melewati batas akhir,
  *   termasuk bila hadir tanpa absen pulang setelah batas akhir terlewati.
  *   Batas akhir (bukan `jam_pulang`) dipakai agar pegawai tetap punya waktu
  *   mengganti keterlambatan sebelum dinilai PSW4 (issue #167).
@@ -25,7 +31,7 @@ use Carbon\CarbonImmutable;
 class HitungBatasAkhirPulangAction
 {
     /**
-     * Toleransi setelah target pulang sebelum absen pulang dinilai PSW4
+     * Toleransi dasar setelah target pulang sebelum absen pulang dinilai PSW4
      * (keputusan QA, issue #159).
      */
     private const TOLERANSI_AKHIR_MENIT = 60;
@@ -33,6 +39,7 @@ class HitungBatasAkhirPulangAction
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly TentukanWaktuShiftAction $waktuShift,
+        private readonly AmbilBatasAkhirPulangAction $ambilBatasAkhir,
     ) {}
 
     /**
@@ -55,9 +62,28 @@ class HitungBatasAkhirPulangAction
             return null;
         }
 
-        return $jamPulang
-            ->addMinutes($menitTerlambat)
-            ->addMinutes(self::TOLERANSI_AKHIR_MENIT);
+        return $this->batasEfektif(
+            $jamPulang->addMinutes($menitTerlambat)->addMinutes(self::TOLERANSI_AKHIR_MENIT),
+        );
+    }
+
+    /**
+     * Batas yang diatur admin hanya memperpanjang batas dasar (tidak pernah
+     * mempersempit jendela target + 60 menit). Jam ditempel pada tanggal jam
+     * pulang shift agar shift malam dinilai pada H+1.
+     */
+    private function batasEfektif(CarbonImmutable $batasDasar): CarbonImmutable
+    {
+        $jamBatas = ($this->ambilBatasAkhir)();
+
+        if ($jamBatas === null) {
+            return $batasDasar;
+        }
+
+        [$jam, $menit] = array_map('intval', explode(':', $jamBatas));
+        $batasAdmin = $batasDasar->setTime($jam, $menit);
+
+        return $batasAdmin->gt($batasDasar) ? $batasAdmin : $batasDasar;
     }
 
     /**

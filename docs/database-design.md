@@ -215,7 +215,7 @@ pengaturan (key-value)
 -----
 id               primary key
 kunci            varchar(255) UNIQUE   -- wfh_aktif, wfh_minggu_acuan, wfh_kelompok_acuan,
-                                        -- wfh_grup
+                                        -- wfh_grup, batas_akhir_pulang
 nilai            text nullable
 created_at       datetime
 updated_at       datetime

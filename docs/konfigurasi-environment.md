@@ -87,6 +87,7 @@ Opsional: `MEMCACHED_HOST`, `REDIS_*` bila nanti memakai Memcached/Redis.
 | `PRESENSI_RADIUS` | `25000` | Radius absen dalam **meter**. Default dev sengaja longgar (25 km) |
 | `PRESENSI_KODE_JAM_KERJA_DIABAIKAN` | `JK03` | Kode shift yang tidak dihitung terlambat, pisahkan dengan koma |
 | `PRESENSI_ZONA_WAKTU` | `Asia/Jakarta` | Zona waktu penilaian tanggal absensi |
+| `PRESENSI_BATAS_AKHIR_PULANG` | *(kosong)* | Jam terakhir absen pulang (HH:MM) sebelum dinilai PSW4; kosong = target pulang + 60 menit. Dapat diubah admin di menu Konfigurasi |
 | `PRESENSI_NAMA_KANTOR` | `Balai Laboratorium Kesehatan Masyarakat Palembang` | Header laporan |
 | `PRESENSI_ALAMAT_KANTOR` | `Jl. SMB II No. 55, ...` | Header laporan |
 | `PRESENSI_KOREKSI_MENIT` | `20` | Lama (menit) area koreksi presensi admin tetap terbuka setelah password |

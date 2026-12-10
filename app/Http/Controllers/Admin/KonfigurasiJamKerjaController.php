@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\KonfigurasiJamKerja\UpdateKonfigurasiJamKerjaAction;
+use App\Actions\Pengaturan\AmbilBatasAkhirPulangAction;
 use App\Actions\Pengaturan\AmbilLokasiKantorAction;
 use App\Actions\Pengaturan\HapusLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
@@ -11,6 +12,7 @@ use App\Actions\Wfh\SimpanPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPolaWfhAction;
 use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateBatasAkhirPulangRequest;
 use App\Http\Requests\UpdateKelompokWfhMassalRequest;
 use App\Http\Requests\UpdateKonfigurasiJamKerjaRequest;
 use App\Http\Requests\UpdateLokasiKantorRequest;
@@ -20,6 +22,7 @@ use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\LokasiKantor;
 use App\Models\Pegawai;
+use App\Models\Pengaturan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -28,6 +31,7 @@ class KonfigurasiJamKerjaController extends Controller
     public function index(
         AmbilLokasiKantorAction $ambilLokasi,
         AmbilPengaturanWfhAction $ambilPengaturanWfh,
+        AmbilBatasAkhirPulangAction $ambilBatasAkhirPulang,
     ): View {
         $this->authorize('viewAny', KonfigurasiJamKerja::class);
 
@@ -63,10 +67,25 @@ class KonfigurasiJamKerjaController extends Controller
             'daftarHari' => KonfigurasiJamKerja::HARI,
             'lokasi' => $ambilLokasi(),
             'wfh' => $wfh,
+            'batasAkhirPulang' => $ambilBatasAkhirPulang(),
             'daftarPegawai' => $daftarPegawai,
             'anggotaKelompok' => $anggotaKelompok,
             'rekapKelompok' => $rekapKelompok,
         ]);
+    }
+
+    public function updateBatasAkhirPulang(UpdateBatasAkhirPulangRequest $request): RedirectResponse
+    {
+        $this->authorize('update', KonfigurasiJamKerja::class);
+
+        $nilai = (string) ($request->validated('batas_akhir_pulang') ?? '');
+
+        Pengaturan::simpan(AmbilBatasAkhirPulangAction::KUNCI, $nilai);
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', $nilai === ''
+                ? 'Batas jam terakhir absen pulang dikosongkan; aturan bawaan target pulang + 60 menit berlaku.'
+                : "Batas jam terakhir absen pulang disimpan: {$nilai}.");
     }
 
     public function updateLokasi(

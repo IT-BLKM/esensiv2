@@ -121,10 +121,16 @@ Aturan penting:
 - Keterlambatan dibandingkan dengan `jam_masuk` shift hari itu, bukan jam hardcode.
 - Semua konversi durasi ke menit membuang detik: `07:30:56` masih `07:30`
   (tidak terlambat) dan `08:01:00` baru masuk menit ke-31.
+- Batas akhir absen pulang = target pulang + 60 menit, diperpanjang oleh jam
+  terakhir absen pulang yang diatur admin (`pengaturan.batas_akhir_pulang`,
+  HH:MM). Absen pulang setelah target + 1 jam tetap tidak dinilai PSW4 selama
+  belum melewati batas itu; batas mengikuti tanggal jam pulang shift (H+1 untuk
+  shift malam). Nilai admin tidak pernah mempersempit batas dasar.
 - Radius absen divalidasi terhadap **salah satu** baris `lokasi_kantor`; halaman
   presensi menampilkan peta/indikator dari lokasi terdekat.
 - Zona waktu tanggal absensi = `config('presensi.zona_waktu')` (Asia/Jakarta), sementara
-  aplikasi berjalan UTC.
+  aplikasi berjalan UTC; waktu audit seperti riwayat koreksi presensi dikonversi
+  ke zona waktu kantor saat ditampilkan.
 
 **Membaca presensi:** `CariHistoriPresensiAction` (histori pegawai),
 `CariMonitoringKehadiranAction` (monitoring admin), `CariPresensiAction` (detail).
