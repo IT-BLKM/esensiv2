@@ -62,8 +62,8 @@
     <x-pwa-head />
     @vite(['resources/css/app.css', 'resources/js/pwa.js'])
 </head>
-<body class="min-h-screen bg-gray-50 text-gray-900">
-    <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
+<body class="flex min-h-screen flex-col bg-gray-50 text-gray-900 md:h-dvh md:min-h-0 md:overflow-hidden print:block print:h-auto print:overflow-visible">
+    <header class="sticky top-0 z-30 shrink-0 border-b border-gray-200 bg-white print:static">
         <div class="flex h-16 items-center gap-3 px-4 md:px-6">
             <button
                 id="toggle-sidebar"
@@ -114,11 +114,16 @@
         </div>
     </header>
 
-    <div class="flex min-h-[calc(100vh-4rem)] flex-col md:flex-row">
+    <div class="flex flex-1 flex-col md:min-h-0 md:flex-row">
+        {{--
+            Mobile: panel melayang tepat di bawah header, jadi tetap terlihat
+            walau halaman sedang di-scroll. Desktop: menempel di kiri dan punya
+            scroll sendiri, tidak ikut bergeser bersama konten.
+        --}}
         <nav
             id="sidebar"
             aria-label="Menu admin"
-            class="hidden w-full shrink-0 border-b border-gray-200 bg-white p-3 md:block md:w-64 md:border-r md:border-b-0 md:p-4"
+            class="fixed inset-x-0 top-16 z-20 hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-gray-200 bg-white p-3 shadow-lg md:static md:z-auto md:block md:max-h-none md:w-64 md:shrink-0 md:border-r md:border-b-0 md:p-4 md:shadow-none print:static print:block"
         >
             <ul class="flex flex-col gap-1">
                 @foreach ($menu as $item)
@@ -133,16 +138,18 @@
             </ul>
         </nav>
 
-        <main class="flex-1 p-4 md:p-6">
-            <x-flash />
+        <div class="flex min-w-0 flex-1 flex-col md:min-h-0 md:overflow-y-auto print:overflow-visible">
+            <main class="min-w-0 flex-1 p-4 md:p-6">
+                <x-flash />
 
-            {{ $slot }}
-        </main>
+                {{ $slot }}
+            </main>
+
+            <footer class="border-t border-gray-200 bg-white px-4 py-3 text-xs text-gray-600 md:px-6">
+                {{ config('app.name') }} · Sistem kehadiran GPS
+            </footer>
+        </div>
     </div>
-
-    <footer class="border-t border-gray-200 bg-white px-4 py-3 text-xs text-gray-600 md:px-6">
-        {{ config('app.name') }} · Sistem kehadiran GPS
-    </footer>
 
     <script>
         (() => {
