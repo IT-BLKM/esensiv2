@@ -3,15 +3,15 @@
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4 portrait; margin: 5mm; }
-        body { font-family: 'DejaVu Sans', sans-serif; color: #111827; font-size: 4.4px; }
+        @page { size: A4 landscape; margin: 6mm; }
+        body { font-family: 'DejaVu Sans', sans-serif; color: #111827; font-size: 5px; }
         table.kop { width: 100%; border-collapse: collapse; margin-bottom: 2px; }
         table.kop td { vertical-align: middle; }
         .logo { width: 38px; padding-right: 5px; }
-        h1 { font-size: 10px; margin: 0 0 1px; }
-        .kantor { font-size: 7px; font-weight: bold; margin: 0; }
-        .alamat { font-size: 6px; margin: 0; font-style: italic; color: #374151; }
-        .periode { margin: 4px 0 1px; text-align: right; font-size: 6px; font-weight: bold; }
+        h1 { font-size: 11px; margin: 0 0 1px; }
+        .kantor { font-size: 8px; font-weight: bold; margin: 0; }
+        .alamat { font-size: 6.5px; margin: 0; font-style: italic; color: #374151; }
+        .periode { margin: 4px 0 1px; text-align: right; font-size: 6.5px; font-weight: bold; }
         table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
         table.data th, table.data td {
             border: 1px solid #4b5563;
@@ -22,8 +22,8 @@
             white-space: nowrap;
             overflow: hidden;
         }
-        table.data th { background: #e5e7eb; font-size: 4.2px; }
-        table.data td { font-size: 4.2px; }
+        table.data th { background: #e5e7eb; font-size: 5px; }
+        table.data td { font-size: 5px; }
         .nip { text-align: left; width: 8%; }
         .nama { text-align: left; width: 13%; white-space: normal; }
         .ringkas { width: 2.5%; font-weight: bold; }
@@ -36,7 +36,7 @@
         .kode-psw { background: #e0f2fe; font-weight: bold; color: #075985; }
         .kode-gabungan { background: #f3e8ff; font-weight: bold; color: #6b21a8; }
         table.footer { width: 100%; border-collapse: collapse; margin-top: 5px; }
-        table.footer td { vertical-align: top; font-size: 5px; }
+        table.footer td { vertical-align: top; font-size: 5.5px; }
         .legenda { width: 65%; padding-right: 6px; line-height: 1.45; }
         .ttd { width: 35%; text-align: center; line-height: 1.55; }
         .ttd .ruang { height: 28px; }

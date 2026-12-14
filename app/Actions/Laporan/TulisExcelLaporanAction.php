@@ -266,7 +266,7 @@ class TulisExcelLaporanAction
             $sheet->setColumnWidth(26, 2);
             $sheet->setColumnWidthForRange(3.6, 3, 2 + $jumlahHari);
             $sheet->setColumnWidthForRange(4.5, 3 + $jumlahHari, 9 + $jumlahHari);
-        }, PageOrientation::PORTRAIT);
+        }, PageOrientation::LANDSCAPE);
     }
 
     /**

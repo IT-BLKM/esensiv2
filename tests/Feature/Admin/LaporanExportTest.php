@@ -240,6 +240,7 @@ it('keeps the logo, code colors, and print setup in the all-pegawai Excel', func
 
     expect($sheet)->toContain('<mergeCells')
         ->and($sheet)->toContain('fitToWidth="1"')
+        ->and($sheet)->toContain('orientation="landscape"')
         ->and($styles)->toContain('E5E7EB')
         ->and($styles)->toContain('FEE2E2')
         ->and($media)->not->toBeFalse();
@@ -268,7 +269,7 @@ it('renders late markers and TL in the all-pegawai PDF view', function () {
         ->and($html)->toContain('pulang sebelum waktu');
 });
 
-it('renders the all-pegawai PDF with the A4 portrait report layout', function () {
+it('renders the all-pegawai PDF with the A4 landscape report layout', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $shift = shiftExportLaporan();
     $pegawai = pegawaiExportLaporan();
@@ -286,7 +287,7 @@ it('renders the all-pegawai PDF with the A4 portrait report layout', function ()
     expect($html)->toContain('Laporan Presensi Pegawai Periode November 2026')
         ->and($html)->toContain('Bulan November 2026')
         ->and($html)->toContain('Ka. Subbag Administrasi Umum')
-        ->and($html)->toContain('@page { size: A4 portrait;');
+        ->and($html)->toContain('@page { size: A4 landscape;');
 });
 
 it('keeps a replaced lateness visible in the per-pegawai PDF', function () {

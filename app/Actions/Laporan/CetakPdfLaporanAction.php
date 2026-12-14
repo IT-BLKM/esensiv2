@@ -50,6 +50,6 @@ class CetakPdfLaporanAction
         return $this->renderPdf->render('admin.laporan-pdf-semua', [
             'data' => $data,
             ...$this->renderPdf->kop(),
-        ]);
+        ], 'landscape');
     }
 }
