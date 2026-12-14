@@ -36,18 +36,26 @@ class PengajuanFormController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $data = $request->validated();
 
-        $pending = $this->pendingTahunanUntuk(
+        $pending = $this->pendingBertabrakan(
             $user->pegawai,
-            $request->input('id_cuti'),
+            CarbonImmutable::parse((string) $data['tanggal_mulai']),
+            CarbonImmutable::parse((string) $data['tanggal_berakhir']),
         );
 
         if ($pending !== null) {
-            return redirect()->route('pengajuan.edit', $pending)
-                ->with('warning', 'Masih ada pengajuan Cuti Tahunan yang menunggu. Silakan ubah pengajuan tersebut agar tidak dobel.');
+            $idTahunan = $this->idCutiTahunan();
+            $samaSamaTahunan = $idTahunan !== null
+                && $data['jenis'] === 'cuti'
+                && (int) ($data['id_cuti'] ?? 0) === $idTahunan
+                && $pending->jenis === 'cuti'
+                && (int) $pending->id_cuti === $idTahunan;
+
+            return $this->arahkanKePending($pending, $samaSamaTahunan);
         }
 
-        $create($user, $request->validated());
+        $create($user, $data);
 
         return redirect()->route('pengajuan.index')
             ->with('success', 'Pengajuan berhasil dikirim dan menunggu persetujuan.');
@@ -125,39 +133,105 @@ class PengajuanFormController extends Controller
             'adaPegawai' => $pegawai !== null,
             'pengajuan' => $pengajuan,
             'pendingTahunan' => $pengajuan === null
-                ? $this->pendingTahunanUntuk($pegawai)
+                ? $this->pendingTahunanDariInput($pegawai, $request)
                 : null,
         ]);
     }
 
     /**
-     * Cari pengajuan Cuti Tahunan (C01) yang masih pending milik pegawai.
-     * Dipakai untuk mencegah pengajuan C01 ganda dan menautkan halaman edit.
+     * Peringatan C01 pending hanya muncul bila input yang sedang diisi
+     * benar-benar bertabrakan tanggalnya (mis. setelah validasi gagal).
      */
-    private function pendingTahunanUntuk(?Pegawai $pegawai, mixed $idCutiDiminta = null): ?Pengajuan
+    private function pendingTahunanDariInput(?Pegawai $pegawai, Request $request): ?Pengajuan
     {
+        $mulai = $request->old('tanggal_mulai');
+        $selesai = $request->old('tanggal_berakhir');
+
+        if ($pegawai === null
+            || ! is_string($mulai)
+            || ! is_string($selesai)
+            || preg_match('/^\d{4}-\d{2}-\d{2}$/', $mulai) !== 1
+            || preg_match('/^\d{4}-\d{2}-\d{2}$/', $selesai) !== 1) {
+            return null;
+        }
+
+        return $this->pendingTahunanDariRentang(
+            $pegawai,
+            CarbonImmutable::parse($mulai),
+            CarbonImmutable::parse($selesai),
+        );
+    }
+
+    /**
+     * Peringatan di form hanya untuk C01 pending yang bertabrakan; pengajuan
+     * pending jenis lain dijelaskan saat pengiriman.
+     */
+    private function pendingTahunanDariRentang(
+        Pegawai $pegawai,
+        CarbonImmutable $mulai,
+        CarbonImmutable $selesai,
+    ): ?Pengajuan {
+        $idTahunan = $this->idCutiTahunan();
+
+        if ($idTahunan === null) {
+            return null;
+        }
+
+        $pending = $this->pendingBertabrakan($pegawai, $mulai, $selesai);
+
+        return $pending !== null
+            && $pending->jenis === 'cuti'
+            && (int) $pending->id_cuti === $idTahunan
+                ? $pending
+                : null;
+    }
+
+    /**
+     * Arahkan ke pengajuan pending yang bertabrakan. Dua pengajuan untuk hari
+     * yang sama tidak mungkin disetujui dua-duanya, jadi lebih baik
+     * diselesaikan sekarang daripada ditolak nanti.
+     */
+    private function arahkanKePending(Pengajuan $pending, bool $samaSamaTahunan): RedirectResponse
+    {
+        $dari = CarbonImmutable::parse((string) $pending->tanggal_mulai)->format('d/m/Y');
+        $sampai = CarbonImmutable::parse((string) $pending->tanggal_berakhir)->format('d/m/Y');
+
+        return redirect()
+            ->route($samaSamaTahunan ? 'pengajuan.edit' : 'pengajuan.show', $pending)
+            ->with('warning', $samaSamaTahunan
+                ? 'Masih ada pengajuan Cuti Tahunan yang menunggu pada rentang tanggal tersebut. Silakan ubah pengajuan itu atau pilih tanggal lain.'
+                : "Rentang tanggal ini sudah diajukan sebagai {$pending->labelJenis()} ({$dari} – {$sampai}) yang masih menunggu keputusan. Batalkan atau ubah pengajuan tersebut lebih dulu.");
+    }
+
+    /**
+     * Pengajuan pending milik pegawai yang rentangnya bertabrakan, apa pun
+     * jenisnya. Hanya satu pengajuan per hari yang bisa disetujui, sehingga
+     * pengajuan baru pada hari yang sama sebaiknya diselesaikan lewat
+     * pengajuan lama (ubah/batalkan) agar tidak ada dua permintaan bertentangan.
+     */
+    private function pendingBertabrakan(
+        ?Pegawai $pegawai,
+        CarbonImmutable $mulai,
+        CarbonImmutable $selesai,
+    ): ?Pengajuan {
         if ($pegawai === null) {
-            return null;
-        }
-
-        $idCutiTahunan = Cuti::query()
-            ->where('kode', Cuti::KODE_TAHUNAN)
-            ->value('id');
-
-        if ($idCutiTahunan === null) {
-            return null;
-        }
-
-        if ($idCutiDiminta !== null && (int) $idCutiDiminta !== (int) $idCutiTahunan) {
             return null;
         }
 
         return Pengajuan::query()
             ->where('id_pegawai', $pegawai->id)
             ->where('status', 'pending')
-            ->where('jenis', 'cuti')
-            ->where('id_cuti', $idCutiTahunan)
-            ->orderByDesc('id')
+            ->where('tanggal_mulai', '<=', $selesai->toDateString())
+            ->where('tanggal_berakhir', '>=', $mulai->toDateString())
+            ->orderBy('tanggal_mulai')
+            ->orderBy('id')
             ->first();
+    }
+
+    private function idCutiTahunan(): ?int
+    {
+        $id = Cuti::query()->where('kode', Cuti::KODE_TAHUNAN)->value('id');
+
+        return $id === null ? null : (int) $id;
     }
 }
