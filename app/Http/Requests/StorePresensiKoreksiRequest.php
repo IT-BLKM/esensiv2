@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\JamKerja;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
@@ -28,11 +30,7 @@ class StorePresensiKoreksiRequest extends FormRequest
             'id_jam_kerja' => ['nullable', 'integer', 'exists:jam_kerja,id', 'required_if:status,hadir'],
             'tgl_presensi' => ['required', 'date', $this->aturanUnik()],
             'jam_masuk' => ['nullable', 'date_format:H:i:s'],
-            'jam_keluar' => [
-                'nullable',
-                'date_format:H:i:s',
-                ...($this->filled('jam_masuk') ? ['after_or_equal:jam_masuk'] : []),
-            ],
+            'jam_keluar' => ['nullable', 'date_format:H:i:s'],
             'status' => ['required', Rule::in(['hadir', 'cuti', 'sakit', 'dl'])],
         ];
     }
@@ -51,8 +49,42 @@ class StorePresensiKoreksiRequest extends FormRequest
             'tgl_presensi.unique' => 'Pegawai ini sudah punya presensi pada tanggal tersebut.',
             'jam_masuk.date_format' => 'Jam masuk harus berformat HH:MM atau HH:MM:SS.',
             'jam_keluar.date_format' => 'Jam keluar harus berformat HH:MM atau HH:MM:SS.',
-            'jam_keluar.after_or_equal' => 'Jam keluar tidak boleh lebih awal dari jam masuk.',
             'status.in' => 'Status presensi tidak dikenal.',
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $masuk = $this->input('jam_masuk');
+                $keluar = $this->input('jam_keluar');
+
+                if ($this->input('status') !== 'hadir'
+                    || ! is_string($masuk) || $masuk === ''
+                    || ! is_string($keluar) || $keluar === '') {
+                    return;
+                }
+
+                $shift = JamKerja::query()->find($this->input('id_jam_kerja'));
+                $lintasHari = $shift instanceof JamKerja && $shift->jam_pulang <= $shift->jam_masuk;
+
+                // Shift malam: pulang setelah tengah malam memang lebih kecil
+                // dari jam masuk, jadi aturan urutan jam tidak berlaku.
+                if (! $lintasHari && $keluar < $masuk) {
+                    $validator->errors()->add(
+                        'jam_keluar',
+                        'Jam keluar tidak boleh lebih awal dari jam masuk, kecuali shift melewati tengah malam.',
+                    );
+                }
+            },
         ];
     }
 

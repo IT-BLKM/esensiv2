@@ -64,15 +64,17 @@ it('builds the H/DL/C/S/A matrix for every pegawai', function () {
         ->and($barisA['sel'][5])->toBe('S')
         ->and($barisA['sel'][6])->toBe('A')
         ->and($barisA['sel'][7])->toBeNull()   // Sabtu
+        ->and($barisA['sel'][25])->toBeNull()  // hari ini belum dinilai alpa
+        ->and($barisA['sel'][26])->toBeNull()  // hari mendatang
         ->and($barisA['h'])->toBe(1)
         ->and($barisA['dl'])->toBe(1)
         ->and($barisA['c'])->toBe(1)
         ->and($barisA['s'])->toBe(1)
-        ->and($barisA['a'])->toBe(17)          // 21 hari kerja - 4 baris
+        ->and($barisA['a'])->toBe(13)          // 17 hari kerja s.d. kemarin - 4 baris
         ->and($barisA['tl'])->toBe(1)
         ->and($barisA['psw'])->toBe(0)
         ->and($barisB['h'])->toBe(0)
-        ->and($barisB['a'])->toBe(21)
+        ->and($barisB['a'])->toBe(17)
         ->and($hasil['akhirPekan'])->toBe([1, 7, 8, 14, 15, 21, 22, 28, 29]);
 });
 
@@ -152,16 +154,16 @@ it('does not mark a national holiday as alpa', function () {
     $pegawai = Pegawai::factory()->create(['nip' => '199302032022032001', 'nama' => 'Budi Santoso']);
 
     HariLibur::factory()->create([
-        'tanggal' => '2026-11-25',
+        'tanggal' => '2026-11-24',
         'nama' => 'Hari libur uji',
     ]);
 
     $hasil = app(LaporanSemuaPegawaiAction::class)($admin, 11, 2026);
     $baris = collect($hasil['baris'])->firstWhere('id', $pegawai->id);
 
-    expect($baris['sel'][25])->toBeNull()
-        ->and($baris['a'])->toBe(20)
-        ->and($hasil['hariLibur'])->toContain(25);
+    expect($baris['sel'][24])->toBeNull()
+        ->and($baris['a'])->toBe(16)
+        ->and($hasil['hariLibur'])->toContain(24);
 });
 
 it('refuses matrix access for a user without laporan permission', function () {
