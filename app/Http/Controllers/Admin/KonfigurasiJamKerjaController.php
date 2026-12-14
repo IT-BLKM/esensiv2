@@ -8,10 +8,12 @@ use App\Actions\Pengaturan\AmbilLokasiKantorAction;
 use App\Actions\Pengaturan\HapusLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
+use App\Actions\Wfh\SimpanJadwalWfhAction;
 use App\Actions\Wfh\SimpanPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPolaWfhAction;
 use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreJadwalWfhRequest;
 use App\Http\Requests\UpdateBatasAkhirPulangRequest;
 use App\Http\Requests\UpdateKelompokWfhMassalRequest;
 use App\Http\Requests\UpdateKonfigurasiJamKerjaRequest;
@@ -23,6 +25,8 @@ use App\Models\KonfigurasiJamKerja;
 use App\Models\LokasiKantor;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
+use App\Models\WfhJadwal;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -68,6 +72,10 @@ class KonfigurasiJamKerjaController extends Controller
             'lokasi' => $ambilLokasi(),
             'wfh' => $wfh,
             'batasAkhirPulang' => $ambilBatasAkhirPulang(),
+            'jadwalWfh' => WfhJadwal::query()
+                ->orderBy('tanggal')
+                ->orderBy('kelompok')
+                ->get(),
             'daftarPegawai' => $daftarPegawai,
             'anggotaKelompok' => $anggotaKelompok,
             'rekapKelompok' => $rekapKelompok,
@@ -168,6 +176,28 @@ class KonfigurasiJamKerjaController extends Controller
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', 'Pola hari WFH berhasil disimpan.');
+    }
+
+    public function storeJadwalWfh(
+        StoreJadwalWfhRequest $request,
+        SimpanJadwalWfhAction $simpan,
+    ): RedirectResponse {
+        $this->authorize('update', KonfigurasiJamKerja::class);
+
+        $jadwal = $simpan($request->validated());
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', 'Jadwal WFH '.CarbonImmutable::parse((string) $jadwal->tanggal)->format('d-m-Y')." kelompok {$jadwal->kelompok} disimpan.");
+    }
+
+    public function destroyJadwalWfh(WfhJadwal $jadwalWfh): RedirectResponse
+    {
+        $this->authorize('update', KonfigurasiJamKerja::class);
+
+        $jadwalWfh->delete();
+
+        return redirect()->route('admin.konfigurasi.index')
+            ->with('success', 'Jadwal WFH per tanggal dihapus.');
     }
 
     public function edit(Pegawai $pegawai): View

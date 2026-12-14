@@ -203,6 +203,10 @@ Route::middleware('auth')->group(function () {
             ->name('konfigurasi.kelompok.update');
         Route::put('/konfigurasi/pola-wfh', [KonfigurasiJamKerjaController::class, 'updatePola'])
             ->name('konfigurasi.pola-wfh.update');
+        Route::post('/konfigurasi/wfh-jadwal', [KonfigurasiJamKerjaController::class, 'storeJadwalWfh'])
+            ->name('konfigurasi.wfh-jadwal.store');
+        Route::delete('/konfigurasi/wfh-jadwal/{jadwalWfh}', [KonfigurasiJamKerjaController::class, 'destroyJadwalWfh'])
+            ->name('konfigurasi.wfh-jadwal.destroy');
         Route::get('/konfigurasi/{pegawai}/edit', [KonfigurasiJamKerjaController::class, 'edit'])
             ->name('konfigurasi.edit');
         Route::put('/konfigurasi/{pegawai}', [KonfigurasiJamKerjaController::class, 'update'])

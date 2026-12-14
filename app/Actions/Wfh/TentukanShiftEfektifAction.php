@@ -8,6 +8,7 @@ use App\Models\Pegawai;
 use App\Models\PegawaiWfhKelompok;
 use App\Models\Pengaturan;
 use App\Models\WfhHari;
+use App\Models\WfhJadwal;
 use App\Models\WfhKonfigurasiHistori;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -21,6 +22,12 @@ use Throwable;
  * kelompok yang sedang WFH memakai JWFH pada hari yang masuk pola harinya
  * (bila pola kosong: semua hari kerja), kelompok lain memakai JK02 pada hari
  * pola itu. Hari di luar pola memakai jadwal normal pegawai.
+ *
+ * Jadwal WFH per tanggal (`wfh_jadwal`) didahulukan dari rolling: bila tanggal
+ * itu punya baris, kelompok yang tercantum memakai JWFH dan kelompok lain
+ * memakai JK02, tanpa menunggu rolling aktif. Ini untuk kegiatan satu hari
+ * seperti WFH 23 Desember atau 4 Januari yang tidak mengikuti pola mingguan.
+ *
  * Shift yang sengaja diabaikan (mis. JK03 untuk akhir pekan) tidak pernah
  * ditimpa. Semua pemakai jadwal harus lewat action ini agar jam yang dipakai
  * konsisten.
@@ -41,6 +48,9 @@ class TentukanShiftEfektifAction
 
     /** @var array<string, array{aktif: bool, minggu_acuan: CarbonImmutable|null, kelompok_acuan: string|null, grup: list<string>, pola: array<string, list<string>>}|null> */
     private array $konfigurasiCache = [];
+
+    /** @var array<string, list<string>|null> */
+    private array $jadwalKhususCache = [];
 
     /** @var array<int, list<array{kelompok: string, mulai: string, sampai: string|null}>> */
     private array $keanggotaanCache = [];
@@ -63,14 +73,25 @@ class TentukanShiftEfektifAction
             return null;
         }
 
-        $konfigurasi = $this->konfigurasiPada($tanggal);
+        // Semua keputusan jadwal memakai tanggal kantor (Asia/Jakarta), bukan
+        // tanggal UTC pemanggil; timestamp dekat tengah malam bisa beda hari.
+        $tanggal = $this->tanggalKantor($tanggal);
 
-        if ($konfigurasi === null || ! $konfigurasi['aktif'] || $konfigurasi['minggu_acuan'] === null) {
+        // Shift khusus (mis. JK03 akhir pekan) tidak ikut WFH.
+        if (in_array($shiftTerjadwal->kode, $this->kodeJamKerjaDiabaikan(), true)) {
             return $shiftTerjadwal;
         }
 
-        // Shift khusus (mis. JK03 akhir pekan) tidak ikut rolling.
-        if (in_array($shiftTerjadwal->kode, $this->kodeJamKerjaDiabaikan(), true)) {
+        // Jadwal per tanggal didahulukan, bahkan saat rolling tidak aktif.
+        $jadwalKhusus = $this->jadwalKhusus($tanggal);
+
+        if ($jadwalKhusus !== null) {
+            return $this->shiftJadwalKhusus($pegawai, $tanggal, $shiftTerjadwal, $jadwalKhusus);
+        }
+
+        $konfigurasi = $this->konfigurasiPada($tanggal);
+
+        if ($konfigurasi === null || ! $konfigurasi['aktif'] || $konfigurasi['minggu_acuan'] === null) {
             return $shiftTerjadwal;
         }
 
@@ -119,6 +140,7 @@ class TentukanShiftEfektifAction
      */
     public function kelompokWfh(CarbonInterface $tanggal): ?string
     {
+        $tanggal = $this->tanggalKantor($tanggal);
         $konfigurasi = $this->konfigurasiPada($tanggal);
 
         if ($konfigurasi === null || $konfigurasi['minggu_acuan'] === null || $konfigurasi['grup'] === []) {
@@ -129,9 +151,7 @@ class TentukanShiftEfektifAction
         $indexAcuan = array_search($konfigurasi['kelompok_acuan'], $grup, true);
         $indexAcuan = $indexAcuan === false ? 0 : $indexAcuan;
 
-        $tanggalMinggu = CarbonImmutable::instance($tanggal)
-            ->setTimezone($this->zonaWaktu())
-            ->startOfWeek(CarbonInterface::MONDAY);
+        $tanggalMinggu = $tanggal->startOfWeek(CarbonInterface::MONDAY);
 
         $minggu = (int) floor($konfigurasi['minggu_acuan']->diffInDays($tanggalMinggu, false) / 7);
         $jumlah = count($grup);
@@ -215,7 +235,7 @@ class TentukanShiftEfektifAction
 
     public function shiftTerjadwal(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
     {
-        $namaHari = KonfigurasiJamKerja::HARI[$tanggal->dayOfWeekIso - 1];
+        $namaHari = KonfigurasiJamKerja::HARI[$this->tanggalKantor($tanggal)->dayOfWeekIso - 1];
 
         return KonfigurasiJamKerja::query()
             ->with('jamKerja')
@@ -232,7 +252,7 @@ class TentukanShiftEfektifAction
      */
     private function konfigurasiPada(CarbonInterface $tanggal): ?array
     {
-        $key = $tanggal->format('Y-m-d');
+        $key = $this->tanggalKantor($tanggal)->format('Y-m-d');
 
         if (array_key_exists($key, $this->konfigurasiCache)) {
             return $this->konfigurasiCache[$key];
@@ -310,6 +330,49 @@ class TentukanShiftEfektifAction
         return array_keys($hasil);
     }
 
+    /**
+     * Shift pada tanggal dengan jadwal WFH khusus: kelompok yang tercantum
+     * memakai JWFH, kelompok lain di kantor (JK02).
+     *
+     * @param  list<string>  $kelompokJadwal
+     */
+    private function shiftJadwalKhusus(
+        Pegawai $pegawai,
+        CarbonInterface $tanggal,
+        JamKerja $terjadwal,
+        array $kelompokJadwal,
+    ): JamKerja {
+        $kantor = $this->shift(self::KODE_SHIFT_KANTOR);
+        $wfh = $this->shift(self::KODE_SHIFT_WFH);
+
+        if (! $kantor instanceof JamKerja || ! $wfh instanceof JamKerja) {
+            return $terjadwal;
+        }
+
+        $kelompokPegawai = $this->kelompokPegawai($pegawai, $tanggal);
+
+        if ($kelompokPegawai === []) {
+            return $terjadwal;
+        }
+
+        return array_intersect($kelompokJadwal, $kelompokPegawai) === [] ? $kantor : $wfh;
+    }
+
+    /**
+     * @return list<string>|null Null bila tidak ada jadwal khusus pada tanggal itu.
+     */
+    private function jadwalKhusus(CarbonInterface $tanggal): ?array
+    {
+        $kunci = $tanggal->format('Y-m-d');
+
+        if (! array_key_exists($kunci, $this->jadwalKhususCache)) {
+            $kelompok = WfhJadwal::kelompokPada($tanggal);
+            $this->jadwalKhususCache[$kunci] = $kelompok === [] ? null : $kelompok;
+        }
+
+        return $this->jadwalKhususCache[$kunci];
+    }
+
     private function namaHari(CarbonInterface $tanggal): string
     {
         return KonfigurasiJamKerja::HARI[$tanggal->dayOfWeekIso - 1];
@@ -327,6 +390,14 @@ class TentukanShiftEfektifAction
     private function zonaWaktu(): string
     {
         return (string) config('presensi.zona_waktu', 'Asia/Jakarta');
+    }
+
+    /**
+     * Tanggal yang sudah dinormalisasi ke zona waktu kantor.
+     */
+    private function tanggalKantor(CarbonInterface $tanggal): CarbonImmutable
+    {
+        return CarbonImmutable::instance($tanggal)->setTimezone($this->zonaWaktu());
     }
 
     /**
