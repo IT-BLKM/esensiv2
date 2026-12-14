@@ -150,8 +150,9 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
 - **WFH bergilir** (`app/Actions/Wfh/`): daftar kelompok diatur admin (bebas, urutan
   menentukan giliran), pegawai boleh berada di beberapa kelompok, dan tiap kelompok
   punya pola hari WFH opsional. Pada minggu giliran, shift efektif menjadi `JWFH`
-  hanya pada hari yang masuk pola (kosong = semua hari kerja); hari lain `JK02`.
-  Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa.
+  hanya pada hari yang masuk pola (kosong = semua hari kerja); pada hari pola itu
+  kelompok lain memakai `JK02`, sedangkan hari di luar pola memakai jadwal normal
+  pegawai. Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa.
 - **Riwayat berlaku**: keanggotaan kelompok disimpan ber-tanggal
   (`pegawai_wfh_kelompok`) dan konfigurasi disimpan di `wfh_konfigurasi_histori`,
   sehingga perubahan hari ini tidak mengubah laporan lampau.

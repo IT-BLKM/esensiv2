@@ -220,6 +220,31 @@ it('adds a PSW column to the all-pegawai Excel matrix', function () {
         ->and($dataRow)->toContain(1);
 });
 
+it('keeps the logo, code colors, and print setup in the all-pegawai Excel', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $shift = shiftExportLaporan();
+    $pegawai = pegawaiExportLaporan();
+    presensiExportLaporan($pegawai, $shift, '2026-11-02');
+
+    $data = app(LaporanSemuaPegawaiAction::class)($admin, 11, 2026);
+    $path = app(TulisExcelLaporanAction::class)->semua($data);
+
+    $zip = new ZipArchive;
+    expect($zip->open($path))->toBeTrue();
+
+    $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+    $styles = (string) $zip->getFromName('xl/styles.xml');
+    $media = $zip->locateName('xl/media/image1.png');
+    $zip->close();
+    unlink($path);
+
+    expect($sheet)->toContain('<mergeCells')
+        ->and($sheet)->toContain('fitToWidth="1"')
+        ->and($styles)->toContain('E5E7EB')
+        ->and($styles)->toContain('FEE2E2')
+        ->and($media)->not->toBeFalse();
+});
+
 it('renders late markers and TL in the all-pegawai PDF view', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $shift = shiftExportLaporan();

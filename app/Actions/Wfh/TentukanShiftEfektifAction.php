@@ -19,7 +19,8 @@ use Throwable;
  * Rolling WFH hanya berlaku bila admin mengaktifkannya dan tanggal acuan
  * sudah diisi. Kelompok WFH bergiliran mingguan sesuai urutan daftar grup;
  * kelompok yang sedang WFH memakai JWFH pada hari yang masuk pola harinya
- * (bila pola kosong: semua hari kerja), kelompok lain memakai JK02.
+ * (bila pola kosong: semua hari kerja), kelompok lain memakai JK02 pada hari
+ * pola itu. Hari di luar pola memakai jadwal normal pegawai.
  * Shift yang sengaja diabaikan (mis. JK03 untuk akhir pekan) tidak pernah
  * ditimpa. Semua pemakai jadwal harus lewat action ini agar jam yang dipakai
  * konsisten.
@@ -95,7 +96,9 @@ class TentukanShiftEfektifAction
         $pola = $konfigurasi['pola'][$grupWfh] ?? [];
 
         if ($pola !== [] && ! in_array($this->namaHari($tanggal), $pola, true)) {
-            return $kantor;
+            // Hari di luar pola WFH: jadwal normal pegawai tetap berlaku
+            // (mis. Senin JK01), bukan dipaksa shift kantor.
+            return $shiftTerjadwal;
         }
 
         return in_array($grupWfh, $kelompokPegawai, true) ? $wfh : $kantor;
