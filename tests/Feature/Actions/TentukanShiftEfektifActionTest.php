@@ -7,6 +7,7 @@ use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
+use App\Models\WfhHari;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
@@ -96,6 +97,29 @@ it('swaps the WFH group on the following week', function () {
 
     expect($resolver($kelompokA, $seninBerikutnya)?->kode)->toBe('JK02')
         ->and($resolver($kelompokB, $seninBerikutnya)?->kode)->toBe('JWFH');
+});
+
+it('keeps the normal shift outside the WFH day pattern', function () {
+    $shift = shiftRollingUntukUji();
+
+    // Pola hanya Jumat: Senin harus kembali ke jadwal normal, bukan JK02.
+    WfhHari::query()->create(['kelompok' => 'A', 'hari' => 'Jumat']);
+    WfhHari::query()->create(['kelompok' => 'B', 'hari' => 'Jumat']);
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $senin = CarbonImmutable::parse('2026-12-07', 'Asia/Jakarta');
+    $jumat = CarbonImmutable::parse('2026-12-11', 'Asia/Jakarta');
+
+    expect($resolver($kelompokA, $senin)?->kode)->toBe('JK01')
+        ->and($resolver($kelompokB, $senin)?->kode)->toBe('JK01')
+        ->and($resolver($kelompokA, $jumat)?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokB, $jumat)?->kode)->toBe('JK02');
 });
 
 it('returns to the reference group two weeks later and keeps parity before the reference', function () {

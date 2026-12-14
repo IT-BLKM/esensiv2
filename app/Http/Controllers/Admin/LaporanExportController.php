@@ -13,6 +13,7 @@ use App\Models\Presensi;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -38,7 +39,7 @@ class LaporanExportController extends Controller
             $namaFile = "rekap-presensi-semua-{$periode}.xlsx";
         } else {
             $data = $laporan($user, $pegawai, $bulan, $tahun);
-            $path = $tulis->pegawai($data, $pegawai);
+            $path = $tulis->pegawai($data, $pegawai, $this->fotoPathUntuk($data['baris']));
             $namaFile = 'laporan-presensi-'.Str::slug($pegawai->nama)."-{$periode}.xlsx";
         }
 
@@ -104,11 +105,7 @@ class LaporanExportController extends Controller
      */
     private function fotoUntuk(array $baris): array
     {
-        $ids = array_column($baris, 'id');
-
-        return Presensi::query()
-            ->whereIn('id', $ids)
-            ->get(['id', 'foto_masuk', 'foto_keluar'])
+        return $this->presensiFoto($baris)
             ->mapWithKeys(fn (Presensi $presensi): array => [
                 $presensi->id => [
                     'masuk' => $this->dataUri($presensi->foto_masuk),
@@ -116,6 +113,44 @@ class LaporanExportController extends Controller
                 ],
             ])
             ->all();
+    }
+
+    /**
+     * Path file lokal untuk gambar yang disematkan ke Excel.
+     *
+     * @param  list<array<string, mixed>>  $baris
+     * @return array<int, array{masuk: string|null, keluar: string|null}>
+     */
+    private function fotoPathUntuk(array $baris): array
+    {
+        return $this->presensiFoto($baris)
+            ->mapWithKeys(fn (Presensi $presensi): array => [
+                $presensi->id => [
+                    'masuk' => $this->pathFoto($presensi->foto_masuk),
+                    'keluar' => $this->pathFoto($presensi->foto_keluar),
+                ],
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $baris
+     * @return Collection<int, Presensi>
+     */
+    private function presensiFoto(array $baris): Collection
+    {
+        return Presensi::query()
+            ->whereIn('id', array_column($baris, 'id'))
+            ->get(['id', 'foto_masuk', 'foto_keluar']);
+    }
+
+    private function pathFoto(?string $path): ?string
+    {
+        if ($path === null || $path === '' || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+
+        return Storage::disk('local')->path($path);
     }
 
     private function dataUri(?string $path): ?string
