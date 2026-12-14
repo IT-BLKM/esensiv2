@@ -262,12 +262,12 @@ it('shows 24 days including savings on the form', function () {
         ->assertSee('6 hari');
 });
 
-it('redirects a new cuti tahunan to the pending one instead of creating a duplicate', function () {
+it('redirects a new cuti tahunan to the pending one when the dates overlap', function () {
     $pending = Pengajuan::factory()->create([
         'id_pegawai' => $this->pegawai->id,
         'id_cuti' => $this->cuti->id,
-        'tanggal_mulai' => '2026-11-10',
-        'tanggal_berakhir' => '2026-11-12',
+        'tanggal_mulai' => '2026-11-21',
+        'tanggal_berakhir' => '2026-11-23',
         'jenis' => 'cuti',
         'keterangan' => 'Cuti tahunan pending',
         'status' => 'pending',
@@ -279,7 +279,103 @@ it('redirects a new cuti tahunan to the pending one instead of creating a duplic
         ->assertSessionHas('warning');
 
     expect(Pengajuan::count())->toBe(1)
-        ->and($pending->fresh()->tanggal_mulai)->toBe('2026-11-10');
+        ->and($pending->fresh()->tanggal_mulai)->toBe('2026-11-21');
+});
+
+it('allows a new cuti tahunan when the pending one has different dates', function () {
+    Pengajuan::factory()->create([
+        'id_pegawai' => $this->pegawai->id,
+        'id_cuti' => $this->cuti->id,
+        'tanggal_mulai' => '2026-11-10',
+        'tanggal_berakhir' => '2026-11-12',
+        'jenis' => 'cuti',
+        'keterangan' => 'Cuti tahunan pending',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($this->user)
+        ->post(route('pengajuan.store'), ($this->payload)())
+        ->assertRedirect(route('pengajuan.index'))
+        ->assertSessionHas('success');
+
+    expect(Pengajuan::query()->where('tanggal_mulai', '2026-11-20')->exists())->toBeTrue();
+});
+
+it('shows the pending cuti tahunan notice only for overlapping dates', function () {
+    Pengajuan::factory()->create([
+        'id_pegawai' => $this->pegawai->id,
+        'id_cuti' => $this->cuti->id,
+        'tanggal_mulai' => '2026-11-10',
+        'tanggal_berakhir' => '2026-11-12',
+        'jenis' => 'cuti',
+        'keterangan' => 'Cuti tahunan pending',
+        'status' => 'pending',
+    ]);
+
+    $buka = fn (string $mulai, string $selesai) => $this->actingAs($this->user)
+        ->withSession(['_old_input' => [
+            'jenis' => 'cuti',
+            'id_cuti' => (string) $this->cuti->id,
+            'tanggal_mulai' => $mulai,
+            'tanggal_berakhir' => $selesai,
+        ]])
+        ->get(route('pengajuan.create'));
+
+    $buka('2026-11-20', '2026-11-22')
+        ->assertOk()
+        ->assertDontSee('Sudah ada pengajuan Cuti Tahunan');
+
+    $buka('2026-11-12', '2026-11-13')
+        ->assertOk()
+        ->assertSee('Sudah ada pengajuan Cuti Tahunan');
+});
+
+it('does not let a pending cuti tahunan block dinas luar with different dates', function (string $mode) {
+    Pengajuan::factory()->create([
+        'id_pegawai' => $this->pegawai->id,
+        'id_cuti' => $this->cuti->id,
+        'tanggal_mulai' => '2026-11-10',
+        'tanggal_berakhir' => '2026-11-12',
+        'jenis' => 'cuti',
+        'keterangan' => 'Cuti tahunan pending',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($this->user)
+        ->post(route('pengajuan.store'), ($this->payload)([
+            'jenis' => 'dl',
+            'id_cuti' => null,
+            'mode_dl' => $mode,
+            'keterangan' => "Dinas luar {$mode}",
+        ]))
+        ->assertRedirect(route('pengajuan.index'))
+        ->assertSessionHas('success');
+
+    expect(Pengajuan::query()->where('jenis', 'dl')->where('mode_dl', $mode)->exists())->toBeTrue();
+})->with(['penuh' => 'full', 'setengah' => 'setengah']);
+
+it('blocks dinas luar on dates already requested as cuti tahunan pending', function () {
+    $pending = Pengajuan::factory()->create([
+        'id_pegawai' => $this->pegawai->id,
+        'id_cuti' => $this->cuti->id,
+        'tanggal_mulai' => '2026-11-20',
+        'tanggal_berakhir' => '2026-11-22',
+        'jenis' => 'cuti',
+        'keterangan' => 'Cuti tahunan pending',
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($this->user)
+        ->post(route('pengajuan.store'), ($this->payload)([
+            'jenis' => 'dl',
+            'id_cuti' => null,
+            'mode_dl' => 'full',
+            'keterangan' => 'Dinas luar penuh',
+        ]))
+        ->assertRedirect(route('pengajuan.show', $pending))
+        ->assertSessionHas('warning');
+
+    expect(Pengajuan::query()->where('jenis', 'dl')->exists())->toBeFalse();
 });
 
 it('renders the edit form with the pending pengajuan values', function () {
