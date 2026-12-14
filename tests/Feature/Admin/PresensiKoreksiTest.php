@@ -217,3 +217,56 @@ it('deletes a presensi and keeps the audit log', function () {
     expect($log->aksi)->toBe(PresensiKoreksiLog::AKSI_HAPUS)
         ->and($log->data_lama['id'])->toBe($presensi->id);
 });
+
+it('accepts a night shift correction whose check out is after midnight', function () {
+    $admin = User::factory()->admin()->create();
+    $pegawai = Pegawai::factory()->create();
+    $shift = JamKerja::factory()->create([
+        'kode' => 'JKM',
+        'nama' => 'Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:59:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+
+    $this->actingAs($admin)
+        ->withSession(sesiKoreksi())
+        ->post(route('admin.presensi-koreksi.store'), [
+            'id_pegawai' => $pegawai->id,
+            'id_jam_kerja' => $shift->id,
+            'tgl_presensi' => '2026-12-08',
+            'jam_masuk' => '22:00',
+            'jam_keluar' => '06:00',
+            'status' => 'hadir',
+        ])
+        ->assertRedirect(route('admin.presensi-koreksi.index'))
+        ->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('presensi', [
+        'id_pegawai' => $pegawai->id,
+        'tgl_presensi' => '2026-12-08',
+        'jam_masuk' => '22:00:00',
+        'jam_keluar' => '06:00:00',
+    ]);
+});
+
+it('still rejects a check out earlier than check in on a normal shift', function () {
+    $admin = User::factory()->admin()->create();
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftKoreksi();
+
+    $this->actingAs($admin)
+        ->withSession(sesiKoreksi())
+        ->post(route('admin.presensi-koreksi.store'), [
+            'id_pegawai' => $pegawai->id,
+            'id_jam_kerja' => $shift->id,
+            'tgl_presensi' => '2026-12-08',
+            'jam_masuk' => '08:00',
+            'jam_keluar' => '07:00',
+            'status' => 'hadir',
+        ])
+        ->assertSessionHasErrors('jam_keluar');
+
+    $this->assertDatabaseCount('presensi', 0);
+});

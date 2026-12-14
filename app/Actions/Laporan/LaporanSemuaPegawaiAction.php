@@ -57,6 +57,7 @@ class LaporanSemuaPegawaiAction
         $awal = CarbonImmutable::create($tahun, $bulan, 1, 0, 0, 0, $zonaWaktu)->startOfMonth();
         $akhir = $awal->endOfMonth();
         $jumlahHari = $awal->daysInMonth;
+        $hariIni = CarbonImmutable::now($zonaWaktu)->startOfDay();
         $hariLibur = array_fill_keys(HariLibur::dalamRentang($awal, $akhir), true);
 
         $pegawai = Pegawai::query()
@@ -102,7 +103,13 @@ class LaporanSemuaPegawaiAction
                     if ($klasifikasi['pulangCepat']) {
                         $hitung['PSW']++;
                     }
-                } elseif (! isset($hariLibur[$tanggal->toDateString()]) && $this->hariKerja($tanggal, $hariKerja)) {
+                } elseif (
+                    // Hanya hari yang sudah lewat: hari ini masih berjalan dan
+                    // hari mendatang belum bisa dinilai alpa.
+                    $tanggal->lt($hariIni)
+                    && ! isset($hariLibur[$tanggal->toDateString()])
+                    && $this->hariKerja($tanggal, $hariKerja)
+                ) {
                     $kode = 'A';
                     $kunciStatus = 'A';
                 } else {
