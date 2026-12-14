@@ -371,6 +371,81 @@
         </x-card>
 
         <x-card
+            title="Jadwal WFH per tanggal"
+            subtitle="Untuk WFH satu hari tertentu, mis. 23 Desember dan 4 Januari. Jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum memakai JWFH, kelompok lain tetap di kantor (JK02)."
+        >
+            <form method="POST" action="{{ route('admin.konfigurasi.wfh-jadwal.store') }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                @csrf
+
+                <div>
+                    <label for="jadwal_tanggal" class="block text-sm font-medium text-gray-700">Tanggal</label>
+                    <input
+                        id="jadwal_tanggal"
+                        name="tanggal"
+                        type="date"
+                        required
+                        value="{{ old('tanggal') }}"
+                        class="mt-1 block rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                    >
+                    @error('tanggal')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="jadwal_kelompok" class="block text-sm font-medium text-gray-700">Kelompok WFH</label>
+                    <select
+                        id="jadwal_kelompok"
+                        name="kelompok"
+                        class="mt-1 block rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                    >
+                        @foreach ($wfh['grup'] as $kelompok)
+                            <option value="{{ $kelompok }}" @selected(old('kelompok') === $kelompok)>Kelompok {{ $kelompok }}</option>
+                        @endforeach
+                    </select>
+                    @error('kelompok')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <x-button type="submit" size="sm">Tambahkan jadwal</x-button>
+            </form>
+
+            <div class="mt-4 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr>
+                            <th class="px-2 py-1 text-left font-medium text-gray-700">Tanggal</th>
+                            <th class="px-2 py-1 text-left font-medium text-gray-700">Kelompok WFH</th>
+                            <th class="px-2 py-1 text-right font-medium text-gray-700">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($jadwalWfh as $jadwal)
+                            <tr class="border-t border-gray-100">
+                                <td class="px-2 py-2 text-gray-900">
+                                    {{ \Carbon\CarbonImmutable::parse($jadwal->tanggal)->locale('id')->translatedFormat('l, d F Y') }}
+                                </td>
+                                <td class="px-2 py-2 text-gray-900">Kelompok {{ $jadwal->kelompok }}</td>
+                                <td class="px-2 py-2 text-right">
+                                    <form method="POST" action="{{ route('admin.konfigurasi.wfh-jadwal.destroy', $jadwal) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <x-button type="submit" variant="danger" size="sm">Hapus</x-button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="3" class="px-2 py-2 text-gray-500">Belum ada jadwal WFH per tanggal.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-card>
+
+        <x-card
             title="Kelompok WFH pegawai"
             subtitle="Pindahkan banyak pegawai ke kelompok A/B atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
         >

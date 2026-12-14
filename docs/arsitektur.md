@@ -156,8 +156,12 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
 - **Riwayat berlaku**: keanggotaan kelompok disimpan ber-tanggal
   (`pegawai_wfh_kelompok`) dan konfigurasi disimpan di `wfh_konfigurasi_histori`,
   sehingga perubahan hari ini tidak mengubah laporan lampau.
+- **Jadwal per tanggal** (`wfh_jadwal`): untuk WFH satu hari tertentu (mis. 23 Des
+  dan 4 Jan), admin menyimpan tanggal + kelompok. Jadwal ini didahulukan dari
+  rolling mingguan dan tetap berlaku walau rolling mati: kelompok tercantum
+  memakai `JWFH`, kelompok lain `JK02`.
 - Pengaturan dibaca lewat `AmbilPengaturanWfhAction` dan ditulis lewat
-  `SimpanPengaturanWfhAction` / `SimpanPolaWfhAction`.
+  `SimpanPengaturanWfhAction` / `SimpanPolaWfhAction` / `SimpanJadwalWfhAction`.
 
 ---
 

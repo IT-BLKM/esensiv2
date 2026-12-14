@@ -1,0 +1,85 @@
+<?php
+
+use App\Models\User;
+use App\Models\WfhJadwal;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+
+uses(LazilyRefreshDatabase::class);
+
+beforeEach(fn () => $this->withoutVite());
+
+function adminJadwalWfh(): User
+{
+    return User::factory()->create(['role' => 'admin']);
+}
+
+it('shows and stores a date-based wfh schedule', function () {
+    $admin = adminJadwalWfh();
+    WfhJadwal::query()->create(['tanggal' => '2026-12-23', 'kelompok' => 'A']);
+
+    $this->actingAs($admin)->get(route('admin.konfigurasi.index'))
+        ->assertOk()
+        ->assertSee('Jadwal WFH per tanggal')
+        ->assertSee('Rabu, 23 Desember 2026')
+        ->assertSee('Kelompok A');
+
+    $this->actingAs($admin)
+        ->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+            'tanggal' => '2027-01-04',
+            'kelompok' => 'B',
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('wfh_jadwal', [
+        'tanggal' => '2027-01-04',
+        'kelompok' => 'B',
+    ]);
+});
+
+it('does not duplicate the same date and group', function () {
+    $admin = adminJadwalWfh();
+    $data = ['tanggal' => '2026-12-23', 'kelompok' => 'A'];
+
+    $this->actingAs($admin)->post(route('admin.konfigurasi.wfh-jadwal.store'), $data);
+    $this->actingAs($admin)->post(route('admin.konfigurasi.wfh-jadwal.store'), $data);
+
+    expect(WfhJadwal::query()->count())->toBe(1);
+});
+
+it('rejects an invalid date or unknown group', function () {
+    $this->actingAs(adminJadwalWfh())
+        ->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+            'tanggal' => '23-12-2026',
+            'kelompok' => 'Z',
+        ])
+        ->assertSessionHasErrors(['tanggal', 'kelompok']);
+
+    expect(WfhJadwal::query()->count())->toBe(0);
+});
+
+it('deletes a date-based wfh schedule', function () {
+    $jadwal = WfhJadwal::query()->create(['tanggal' => '2026-12-23', 'kelompok' => 'A']);
+
+    $this->actingAs(adminJadwalWfh())
+        ->delete(route('admin.konfigurasi.wfh-jadwal.destroy', $jadwal))
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    expect(WfhJadwal::query()->count())->toBe(0);
+});
+
+it('forbids guests and pegawai from managing the schedule', function () {
+    $jadwal = WfhJadwal::query()->create(['tanggal' => '2026-12-23', 'kelompok' => 'A']);
+
+    $this->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+        'tanggal' => '2027-01-04',
+        'kelompok' => 'B',
+    ])->assertRedirect(route('login'));
+
+    $this->actingAs(User::factory()->pegawai()->create())
+        ->delete(route('admin.konfigurasi.wfh-jadwal.destroy', $jadwal))
+        ->assertRedirect('/dashboard');
+
+    expect(WfhJadwal::query()->count())->toBe(1);
+});
