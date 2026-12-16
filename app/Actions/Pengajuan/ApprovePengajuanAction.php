@@ -6,6 +6,7 @@ use App\Actions\Cuti\HitungSisaCutiAction;
 use App\Models\Cuti;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
+use App\Models\PenggantianKeterlambatan;
 use App\Models\Presensi;
 use App\Models\TukinPeriode;
 use App\Models\User;
@@ -41,7 +42,7 @@ class ApprovePengajuanAction
     ) {}
 
     /**
-     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, pengajuanPotongan: Pengajuan|null}
+     * @return array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, jumlahDitaatkan: int, pengajuanPotongan: Pengajuan|null}
      */
     public function __invoke(User $admin, Pengajuan $pengajuan, ?string $catatan = null): array
     {
@@ -108,7 +109,7 @@ class ApprovePengajuanAction
                 $presensiAda = Presensi::query()
                     ->where('id_pegawai', $terkunci->id_pegawai)
                     ->whereBetween('tgl_presensi', [$mulai->toDateString(), $selesai->toDateString()])
-                    ->get(['id', 'tgl_presensi', 'status', 'jam_masuk', 'jam_keluar'])
+                    ->get(['id', 'tgl_presensi', 'status', 'jam_masuk', 'jam_keluar', 'id_pengajuan'])
                     ->keyBy(fn (Presensi $item): string => (string) $item->tgl_presensi)
                     ->all();
 
@@ -172,6 +173,16 @@ class ApprovePengajuanAction
                     'catatan' => $catatan === '' ? null : $catatan,
                 ]);
 
+                /*
+                 * DL setengah memakai baris presensi pegawai sendiri, bukan baris
+                 * otomatis. Baris yang dibuat sebelum DL disetujui belum tertaut,
+                 * sehingga TL/PSW tetap dinilai; tautkan sekarang supaya aturan
+                 * "DL setengah tidak dinilai" berlaku.
+                 */
+                $jumlahDitaatkan = $dlSetengah
+                    ? $this->tautkanPresensiDlSetengah($terkunci, $presensiAda)
+                    : 0;
+
                 foreach ($hariC03 as $hari) {
                     $this->terapkanPresensi($terkunci, $terkunci->id, $hari, $presensiAda[$hari['tanggal']] ?? null);
                 }
@@ -198,6 +209,7 @@ class ApprovePengajuanAction
                     'jumlahPresensi' => count($hariKerja) - $jumlahDikonversi,
                     'jumlahDilewati' => $jumlahDilewati,
                     'jumlahDikonversi' => $jumlahDikonversi,
+                    'jumlahDitaatkan' => $jumlahDitaatkan,
                     'pengajuanPotongan' => $pengajuanPotongan,
                 ];
             });
@@ -302,8 +314,31 @@ class ApprovePengajuanAction
     }
 
     /**
-     * @param  array{id_jam_kerja: int|null, tanggal: string}  $hari
+     * Tautkan baris hadir yang sudah ada ke pengajuan DL setengah. Snapshot
+     * penggantian keterlambatan ikut dihapus karena DL setengah tidak dinilai
+     * TL/PSW, sehingga jendela penggantian tidak relevan lagi.
+     *
+     * @param  array<string, Presensi>  $presensiAda
      */
+    private function tautkanPresensiDlSetengah(Pengajuan $pengajuan, array $presensiAda): int
+    {
+        $jumlah = 0;
+
+        foreach ($presensiAda as $presensi) {
+            if ($presensi->status !== 'hadir' || $presensi->id_pengajuan !== null) {
+                continue;
+            }
+
+            $presensi->update(['id_pengajuan' => $pengajuan->id]);
+
+            PenggantianKeterlambatan::query()->where('id_presensi', $presensi->id)->delete();
+
+            $jumlah++;
+        }
+
+        return $jumlah;
+    }
+
     /**
      * Hari dengan presensi lengkap atau non-hadir dilewati. Baris hadir yang
      * belum lengkap tetap dipakai agar bisa dikonversi menjadi baris pengajuan.

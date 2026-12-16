@@ -108,7 +108,7 @@ class PengajuanController extends Controller
         $pengajuan = null;
 
         try {
-            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, pengajuanPotongan: Pengajuan|null} $hasil */
+            /** @var array{pengajuan: Pengajuan, jumlahPresensi: int, jumlahDilewati: int, jumlahDikonversi: int, jumlahDitaatkan: int, pengajuanPotongan: Pengajuan|null} $hasil */
             $hasil = DB::transaction(function () use (
                 $create,
                 $approve,
@@ -149,6 +149,7 @@ class PengajuanController extends Controller
 
         $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
         $pesan .= $this->pesanDikonversi($hasil['jumlahDikonversi']);
+        $pesan .= $this->pesanDitaatkan($hasil['jumlahDitaatkan']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -210,6 +211,7 @@ class PengajuanController extends Controller
 
         $pesan .= $this->pesanHariDilewati($hasil['jumlahDilewati']);
         $pesan .= $this->pesanDikonversi($hasil['jumlahDikonversi']);
+        $pesan .= $this->pesanDitaatkan($hasil['jumlahDitaatkan']);
         $pesan .= $this->pesanPotonganC03($hasil['pengajuanPotongan']);
 
         return redirect()->route('admin.pengajuan.show', $pengajuan)
@@ -238,8 +240,14 @@ class PengajuanController extends Controller
         $user = $request->user();
         $hasil = $cancel($user, $pengajuan);
 
+        $pesan = "Persetujuan dibatalkan. {$hasil['jumlahPresensiDihapus']} baris presensi dihapus.";
+
+        if ($hasil['jumlahPresensiDilepas'] > 0) {
+            $pesan .= " {$hasil['jumlahPresensiDilepas']} baris presensi DL setengah dilepas dari pengajuan dan tetap tersimpan.";
+        }
+
         return redirect()->route('admin.pengajuan.show', $pengajuan)
-            ->with('success', "Persetujuan dibatalkan. {$hasil['jumlahPresensiDihapus']} baris presensi dihapus.");
+            ->with('success', $pesan);
     }
 
     /**
@@ -350,6 +358,13 @@ class PengajuanController extends Controller
     {
         return $jumlah > 0
             ? " {$jumlah} baris presensi parsial dikonversi menjadi status pengajuan."
+            : '';
+    }
+
+    private function pesanDitaatkan(int $jumlah): string
+    {
+        return $jumlah > 0
+            ? " {$jumlah} baris presensi yang sudah ada ditautkan ke pengajuan DL setengah."
             : '';
     }
 }

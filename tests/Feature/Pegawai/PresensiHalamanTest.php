@@ -463,3 +463,22 @@ it('shows the locked mode after check-in when the payroll period is locked', fun
         ->assertSee('data-bisa-absen="0"', false)
         ->assertDontSee('Absen Pulang');
 });
+
+it('offers the e-Kinerja portal in the checkout overlay', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+
+    buatPresensiHalamanPresensi($pegawai, [
+        'id_jam_kerja' => $shift->id,
+        'jam_masuk' => '07:30:00',
+        'jam_keluar' => '16:00:00',
+    ]);
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('id="overlay-presensi-ekinerja"', false)
+        ->assertSee('href="https://ekinerja-portal-eoffice.kemkes.go.id/index.cj"', false)
+        ->assertSee('target="_blank"', false)
+        ->assertSee('Ingin membuka portal e-Kinerja sekarang?');
+});

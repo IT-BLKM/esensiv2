@@ -17,16 +17,18 @@ use Illuminate\Validation\ValidationException;
  *
  * Satu transaksi: kunci baris, hapus semua presensi yang lahir dari
  * pengajuan ini (`id_pengajuan`), lalu kembalikan status dan jejak approval
- * ke kondisi sebelum approve. Pengajuan C01 hasil pemotongan C03 (#174) ikut
- * dihapus beserta presensinya supaya pemakaian Cuti Tahunan kembali utuh;
- * pengajuan potongan itu sendiri tidak boleh dibatalkan sendirian.
+ * ke kondisi sebelum approve. Khusus DL setengah, presensi yang tertaut
+ * hanya dilepas (bukan dihapus) karena baris itu milik pegawai sendiri.
+ * Pengajuan C01 hasil pemotongan C03 (#174) ikut dihapus beserta presensinya
+ * supaya pemakaian Cuti Tahunan kembali utuh; pengajuan potongan itu sendiri
+ * tidak boleh dibatalkan sendirian.
  * `saldo_cuti` tidak disentuh karena konsumsi diturunkan dari baris presensi
  * + saldo.
  */
 class CancelApprovalPengajuanAction
 {
     /**
-     * @return array{pengajuan: Pengajuan, jumlahPresensiDihapus: int}
+     * @return array{pengajuan: Pengajuan, jumlahPresensiDihapus: int, jumlahPresensiDilepas: int}
      */
     public function __invoke(User $admin, Pengajuan $pengajuan): array
     {
@@ -65,9 +67,26 @@ class CancelApprovalPengajuanAction
                 ]);
             }
 
-            $jumlahPresensi = Presensi::query()
-                ->where('id_pengajuan', $terkunci->id)
-                ->delete();
+            $dlSetengah = $terkunci->jenis === 'dl'
+                && $terkunci->mode_dl === Pengajuan::MODE_DL_SETENGAH;
+
+            $jumlahDilepas = 0;
+
+            if ($dlSetengah) {
+                /*
+                 * DL setengah tidak membuat baris presensi sendiri; baris yang
+                 * tertaut adalah presensi asli pegawai. Lepas tautannya saja
+                 * supaya data absen, foto, dan koordinat tidak hilang.
+                 */
+                $jumlahDilepas = Presensi::query()
+                    ->where('id_pengajuan', $terkunci->id)
+                    ->update(['id_pengajuan' => null]);
+                $jumlahPresensi = 0;
+            } else {
+                $jumlahPresensi = Presensi::query()
+                    ->where('id_pengajuan', $terkunci->id)
+                    ->delete();
+            }
 
             // Pengajuan C01 hasil pemotongan C03 ikut dibatalkan (#174).
             foreach ($terkunci->anak as $pengajuanAnak) {
@@ -88,6 +107,7 @@ class CancelApprovalPengajuanAction
             return [
                 'pengajuan' => $terkunci->refresh(),
                 'jumlahPresensiDihapus' => $jumlahPresensi,
+                'jumlahPresensiDilepas' => $jumlahDilepas,
             ];
         });
     }
