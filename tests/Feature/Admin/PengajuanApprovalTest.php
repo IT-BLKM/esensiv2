@@ -1,12 +1,14 @@
 <?php
 
 use App\Actions\Pengajuan\ApprovePengajuanAction;
+use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Models\Cuti;
 use App\Models\HariLibur;
 use App\Models\JamKerja;
 use App\Models\KonfigurasiJamKerja;
 use App\Models\Pegawai;
 use App\Models\Pengajuan;
+use App\Models\PenggantianKeterlambatan;
 use App\Models\Presensi;
 use App\Models\SaldoCuti;
 use App\Models\User;
@@ -654,6 +656,86 @@ it('does not create presensi rows for a half day dinas luar approval', function 
 
     expect($pengajuan->fresh()->status)->toBe('approved')
         ->and(Presensi::query()->where('id_pengajuan', $pengajuan->id)->count())->toBe(0);
+});
+
+it('links an existing presensi to a half day dinas luar approval so lateness is not counted', function () {
+    $admin = adminPengajuanApproval();
+    [, $pegawai] = akunPengajuanApproval();
+    $cuti = cutiPengajuanApproval();
+    $shift = shiftPengajuanApproval();
+
+    // Absen sore hari dengan keterlambatan besar, lalu DL setengah disetujui.
+    $presensi = Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'tgl_presensi' => '2026-11-20',
+        'jam_masuk' => '13:00:00',
+        'jam_keluar' => '16:00:00',
+        'status' => 'hadir',
+    ]);
+
+    PenggantianKeterlambatan::factory()->create(['id_presensi' => $presensi->id]);
+
+    $pengajuan = buatPengajuanApproval($pegawai, $cuti, [
+        'id_cuti' => null,
+        'jenis' => 'dl',
+        'mode_dl' => 'setengah',
+        'tanggal_mulai' => '2026-11-20',
+        'tanggal_berakhir' => '2026-11-20',
+    ]);
+
+    $hitungTerlambat = app(HitungMenitTerlambatAction::class);
+
+    expect($hitungTerlambat($presensi))->toBeGreaterThan(0);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $pengajuan))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $presensi->refresh();
+
+    expect($presensi->id_pengajuan)->toBe($pengajuan->id)
+        ->and($hitungTerlambat($presensi))->toBe(0)
+        ->and(PenggantianKeterlambatan::query()->where('id_presensi', $presensi->id)->exists())->toBeFalse();
+});
+
+it('unlinks presensi instead of deleting it when a half day dinas luar approval is cancelled', function () {
+    $admin = adminPengajuanApproval();
+    [, $pegawai] = akunPengajuanApproval();
+    $cuti = cutiPengajuanApproval();
+    $shift = shiftPengajuanApproval();
+
+    $presensi = Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'tgl_presensi' => '2026-11-20',
+        'status' => 'hadir',
+    ]);
+
+    $pengajuan = buatPengajuanApproval($pegawai, $cuti, [
+        'id_cuti' => null,
+        'jenis' => 'dl',
+        'mode_dl' => 'setengah',
+        'tanggal_mulai' => '2026-11-20',
+        'tanggal_berakhir' => '2026-11-20',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.approve', $pengajuan))
+        ->assertRedirect();
+
+    expect($presensi->fresh()->id_pengajuan)->toBe($pengajuan->id);
+
+    $this->actingAs($admin)
+        ->post(route('admin.pengajuan.cancel', $pengajuan))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $presensi->refresh();
+
+    expect($presensi->exists)->toBeTrue()
+        ->and($presensi->id_pengajuan)->toBeNull();
 });
 
 it('treats legacy dinas luar without mode as a full day', function () {

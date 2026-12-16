@@ -383,6 +383,31 @@
                         </div>
                     </div>
 
+                    {{--
+                        Tawaran portal e-Kinerja setelah absen pulang berhasil.
+                        Ditampilkan presensi.js; tautan dibuka di tab baru.
+                    --}}
+                    <div
+                        id="overlay-presensi-ekinerja"
+                        class="mt-4 hidden rounded-md border border-brand-200 bg-brand-50 p-3"
+                    >
+                        <p class="text-sm font-medium text-gray-900">
+                            Absen pulang tercatat. Ingin membuka portal e-Kinerja sekarang?
+                        </p>
+                        <div class="mt-3 flex flex-wrap justify-end gap-2">
+                            <x-button type="button" id="overlay-presensi-ekinerja-nanti" variant="secondary" size="sm">
+                                Tidak, nanti
+                            </x-button>
+                            <a
+                                id="overlay-presensi-ekinerja-buka"
+                                href="{{ config('presensi.ekinerja_url') }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center justify-center gap-2 rounded-md bg-brand-500 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-900 transition-colors hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"
+                            >Buka e-Kinerja</a>
+                        </div>
+                    </div>
+
                     <div class="mt-5 flex justify-end">
                         <x-button type="button" id="overlay-presensi-tutup" variant="primary" size="sm">Tutup</x-button>
                     </div>

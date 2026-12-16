@@ -80,6 +80,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Portal e-Kinerja
+    |--------------------------------------------------------------------------
+    |
+    | Ditawarkan lewat popup setelah pegawai berhasil absen pulang. Dapat
+    | diganti per lingkungan tanpa mengubah view.
+    |
+    */
+
+    'ekinerja_url' => (string) env(
+        'PRESENSI_EKINERJA_URL',
+        'https://ekinerja-portal-eoffice.kemkes.go.id/index.cj',
+    ),
+
+    /*
+    |--------------------------------------------------------------------------
     | Identitas Kantor untuk Laporan
     |--------------------------------------------------------------------------
     |

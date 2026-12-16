@@ -83,6 +83,9 @@ function mulaiPresensi(root) {
     const overlayIkonSukses = document.getElementById('overlay-presensi-ikon-sukses');
     const overlayIkonGagal = document.getElementById('overlay-presensi-ikon-gagal');
     const overlayTutup = document.getElementById('overlay-presensi-tutup');
+    const overlayEkinerja = document.getElementById('overlay-presensi-ekinerja');
+    const overlayEkinerjaBuka = document.getElementById('overlay-presensi-ekinerja-buka');
+    const overlayEkinerjaNanti = document.getElementById('overlay-presensi-ekinerja-nanti');
 
     const state = {
         faceapi: null,
@@ -101,6 +104,7 @@ function mulaiPresensi(root) {
         galatDeteksi: 0,
         sibuk: false,
         timerReload: null,
+        reloadSetelahTutup: false,
     };
 
     function tampilkan(el, teks) {
@@ -130,6 +134,10 @@ function mulaiPresensi(root) {
 
         overlayIkonSukses?.classList.toggle('hidden', !sukses);
         overlayIkonGagal?.classList.toggle('hidden', sukses);
+        overlayEkinerja?.classList.toggle(
+            'hidden',
+            !(sukses && inputJenis?.value === 'keluar'),
+        );
 
         if (overlayJudul) {
             overlayJudul.textContent = sukses
@@ -153,9 +161,12 @@ function mulaiPresensi(root) {
          * Pada hasil sukses halaman menunggu reload; menutup lebih awal
          * langsung memuat ulang supaya status masuk/keluar ikut berubah.
          */
-        if (state.timerReload !== null) {
-            window.clearTimeout(state.timerReload);
-            state.timerReload = null;
+        if (state.timerReload !== null || state.reloadSetelahTutup) {
+            if (state.timerReload !== null) {
+                window.clearTimeout(state.timerReload);
+                state.timerReload = null;
+            }
+
             window.location.reload();
 
             return;
@@ -743,7 +754,15 @@ function mulaiPresensi(root) {
             laporPresensi(sukses ? 'sukses' : 'gagal', pesan);
 
             if (sukses) {
-                state.timerReload = window.setTimeout(() => window.location.reload(), 2000);
+                if (inputJenis?.value === 'keluar') {
+                    /*
+                     * Setelah absen pulang, tunggu pegawai memilih portal
+                     * e-Kinerja; halaman disegarkan saat overlay ditutup.
+                     */
+                    state.reloadSetelahTutup = true;
+                } else {
+                    state.timerReload = window.setTimeout(() => window.location.reload(), 2000);
+                }
             }
         } catch (error) {
             laporPresensi('gagal', 'Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.');
@@ -758,6 +777,11 @@ function mulaiPresensi(root) {
     tombolMuatModel?.addEventListener('click', muatModel);
     form?.addEventListener('submit', kirimPresensi);
     overlayTutup?.addEventListener('click', tutupOverlay);
+    overlayEkinerjaNanti?.addEventListener('click', () => window.location.reload());
+    overlayEkinerjaBuka?.addEventListener('click', () => {
+        // Biarkan tab e-Kinerja terbuka lebih dulu, lalu segarkan halaman ini.
+        window.setTimeout(() => window.location.reload(), 300);
+    });
 
     window.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && overlay && !overlay.classList.contains('hidden')) {
