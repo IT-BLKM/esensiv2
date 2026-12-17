@@ -43,7 +43,7 @@ class PegawaiController extends Controller
 
         return view('admin.pegawai.create', [
             'departemen' => $cari(),
-            'daftarKelompok' => $tentukanShift->daftarGrup(),
+            'daftarKelompok' => $tentukanShift->semuaGrup(),
         ]);
     }
 
@@ -65,7 +65,7 @@ class PegawaiController extends Controller
         return view('admin.pegawai.edit', [
             'pegawai' => $pegawai,
             'departemen' => $cari(),
-            'daftarKelompok' => $tentukanShift->daftarGrup(),
+            'daftarKelompok' => $tentukanShift->semuaGrup(),
             'kelompokTerpilih' => $pegawai->kelompokWfh()->whereNull('sampai')->pluck('kelompok')->all(),
         ]);
     }

@@ -159,7 +159,7 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
 - **Jadwal per tanggal** (`wfh_jadwal`): untuk WFH satu hari tertentu (mis. 23 Des
   dan 4 Jan), admin menyimpan tanggal + kelompok. Jadwal ini didahulukan dari
   rolling mingguan dan tetap berlaku walau rolling mati: kelompok tercantum
-  memakai `JWFH`, kelompok lain `JK02`.
+  memakai `JWFH`, sedangkan pegawai lain tetap memakai shift terjadwalnya.
 - Pengaturan dibaca lewat `AmbilPengaturanWfhAction` dan ditulis lewat
   `SimpanPengaturanWfhAction` / `SimpanPolaWfhAction` / `SimpanJadwalWfhAction`.
 

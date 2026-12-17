@@ -17,6 +17,14 @@ use Carbon\CarbonInterface;
  */
 class TentukanWaktuShiftAction
 {
+    /**
+     * Hasil parsing tanggal + jam. Laporan mengevaluasi ribuan baris dengan
+     * kombinasi tanggal/jam yang berulang (mis. jam pulang shift yang sama).
+     *
+     * @var array<string, CarbonImmutable>
+     */
+    private array $waktuCache = [];
+
     public function melewatiHari(Presensi $presensi): bool
     {
         $masuk = $this->jamMasuk($presensi);
@@ -87,8 +95,10 @@ class TentukanWaktuShiftAction
 
     private function waktu(CarbonInterface $tanggal, string $jam): CarbonImmutable
     {
-        return CarbonImmutable::parse(
-            $tanggal->format('Y-m-d').' '.$jam,
+        $kunci = $tanggal->format('Y-m-d').' '.$jam;
+
+        return $this->waktuCache[$kunci] ??= CarbonImmutable::parse(
+            $kunci,
             (string) config('presensi.zona_waktu', 'Asia/Jakarta'),
         );
     }

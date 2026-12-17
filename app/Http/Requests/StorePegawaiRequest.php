@@ -34,7 +34,7 @@ class StorePegawaiRequest extends FormRequest
             ],
             'aktif' => ['sometimes', 'boolean'],
             'kelompok' => ['nullable', 'array'],
-            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->daftarGrup())],
+            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->semuaGrup())],
             'id_dept' => ['required', 'integer', 'exists:departemen,id'],
             'no_hp' => ['required', 'string', 'max:15', 'regex:/^0\d{8,14}$/'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],

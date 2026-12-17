@@ -123,3 +123,18 @@ it('marks only the group on WFH this week in the pegawai list', function () {
     $response->assertSee('Pegawai Kelompok A')
         ->assertSee('Pegawai Kelompok B');
 });
+
+it('accepts an event group outside the rolling list', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $departemen = Departemen::factory()->create();
+    Pengaturan::simpan('wfh_grup', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+
+    $this->actingAs($admin)
+        ->post(route('admin.pegawai.store'), dataPegawaiKelompok($departemen, ['kelompok' => ['23DES']]))
+        ->assertRedirect(route('admin.pegawai.index'));
+
+    $pegawai = Pegawai::query()->where('nip', '199302032022099001')->sole();
+
+    expect(kelompokSekarangPegawai($pegawai))->toBe(['23DES']);
+});

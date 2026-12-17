@@ -45,6 +45,14 @@ class HitungPotonganTunjanganKinerjaAction
 
     private const LEVEL_TANPA_PULANG = 'PSW4';
 
+    /**
+     * Label hari per tanggal. Ribuan baris presensi dibagi ke ~365 tanggal,
+     * jadi Carbon::translatedFormat cukup sekali per tanggal.
+     *
+     * @var array<string, string>
+     */
+    private array $labelHariCache = [];
+
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly HitungMenitPulangCepatAction $hitungMenitPulangCepat,
@@ -349,9 +357,7 @@ class HitungPotonganTunjanganKinerjaAction
 
         return [
             'tanggal' => (string) $presensi->tgl_presensi,
-            'hari' => CarbonImmutable::parse((string) $presensi->tgl_presensi)
-                ->locale('id')
-                ->translatedFormat('l'),
+            'hari' => $this->labelHari((string) $presensi->tgl_presensi),
             'jamMasuk' => $this->formatJam($presensi->jam_masuk),
             'jamKeluar' => $this->formatJam($presensi->jam_keluar),
             'shift' => $shift->kode,
@@ -436,6 +442,13 @@ class HitungPotonganTunjanganKinerjaAction
         return $jam === null || $jam === ''
             ? null
             : CarbonImmutable::parse($jam)->format('H:i');
+    }
+
+    private function labelHari(string $tanggal): string
+    {
+        return $this->labelHariCache[$tanggal] ??= CarbonImmutable::parse($tanggal)
+            ->locale('id')
+            ->translatedFormat('l');
     }
 
     private function dinasLuarSetengahHari(Presensi $presensi): bool

@@ -8,6 +8,7 @@ use App\Models\Presensi;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -221,6 +222,18 @@ it('downloads the per-pegawai tukin excel and pdf', function () {
         ->assertDownload('laporan-tukin-budi-santoso-2026-11.pdf');
 
     expect($response->getContent())->toStartWith('%PDF');
+});
+
+it('caches the heavy tukin overview per period', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->get(route('admin.tukin.index', [
+        'bulan' => 11,
+        'tahun' => 2026,
+    ]))->assertOk();
+
+    expect(Cache::has('tukin:tren:2026'))->toBeTrue()
+        ->and(Cache::has('tukin:rekap:2026:11'))->toBeTrue();
 });
 
 it('rejects invalid tukin filters', function () {

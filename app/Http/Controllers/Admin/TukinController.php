@@ -12,8 +12,10 @@ use App\Models\Presensi;
 use App\Models\TukinPeriode;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class TukinController extends Controller
 {
@@ -41,7 +43,10 @@ class TukinController extends Controller
             $this->authorize('view', $pegawai);
         }
 
-        $hasil = $rekap($user, $tahun, $bulan);
+        $hasil = $this->cacheAtauHitung(
+            "tukin:rekap:{$tahun}:".($bulan ?? 'semua'),
+            fn (): array => $rekap($user, $tahun, $bulan),
+        );
         $perDepartemen = collect($hasil['baris'])
             ->groupBy(fn (array $item): string => $item['departemen'] ?? 'Tanpa departemen')
             ->map(function ($rows, string $nama): array {
@@ -61,7 +66,10 @@ class TukinController extends Controller
             ->sortByDesc('totalPersenAkhir')
             ->values()
             ->all();
-        $tren = $trenTukin($user, $tahun);
+        $tren = $this->cacheAtauHitung(
+            "tukin:tren:{$tahun}",
+            fn (): array => $trenTukin($user, $tahun),
+        );
         $detail = null;
 
         if ($pegawai !== null) {
@@ -93,6 +101,31 @@ class TukinController extends Controller
             'pilihanBulan' => $this->pilihanBulan(),
             'pilihanTahun' => $this->pilihanTahun($sekarang->year, $tahun),
         ]);
+    }
+
+    /**
+     * Cache hasil perhitungan berat halaman TUKIN. Nilai lama tetap disajikan
+     * sementara perhitungan baru berjalan setelah respons (Cache::flexible),
+     * sehingga admin tidak menunggu evaluasi seluruh presensi setahun.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $hitung
+     * @return T
+     */
+    private function cacheAtauHitung(string $kunci, Closure $hitung): mixed
+    {
+        $detik = (int) config('tukin.cache_detik', 300);
+
+        if ($detik <= 0) {
+            return $hitung();
+        }
+
+        /*
+         * Nilai basi disimpan lama: selama masih ada, halaman tetap cepat dan
+         * perhitungan ulang berjalan setelah respons selesai.
+         */
+        return Cache::flexible($kunci, [$detik, max($detik, 604800)], $hitung);
     }
 
     /**

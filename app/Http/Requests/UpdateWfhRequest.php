@@ -36,6 +36,18 @@ class UpdateWfhRequest extends FormRequest
                     }
                 },
             ],
+            'wfh_grup_acara' => [
+                'nullable',
+                'string',
+                'max:100',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $teks = is_string($value) ? trim($value) : '';
+
+                    if ($teks !== '' && TentukanShiftEfektifAction::parseGrup($teks) === []) {
+                        $fail('Daftar kelompok acara tidak valid. Gunakan kode huruf/angka tanpa spasi, dipisah koma.');
+                    }
+                },
+            ],
             'wfh_kelompok_acuan' => [
                 'required',
                 'string',

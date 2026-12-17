@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Pengaturan;
 use App\Models\User;
 use App\Models\WfhJadwal;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -82,4 +83,23 @@ it('forbids guests and pegawai from managing the schedule', function () {
         ->assertRedirect('/dashboard');
 
     expect(WfhJadwal::query()->count())->toBe(1);
+});
+
+it('accepts a schedule for an event group outside the rolling list', function () {
+    $admin = adminJadwalWfh();
+    Pengaturan::simpan('wfh_grup', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+
+    $this->actingAs($admin)
+        ->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+            'tanggal' => '2026-12-23',
+            'kelompok' => '23DES',
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('wfh_jadwal', [
+        'tanggal' => '2026-12-23',
+        'kelompok' => '23DES',
+    ]);
 });

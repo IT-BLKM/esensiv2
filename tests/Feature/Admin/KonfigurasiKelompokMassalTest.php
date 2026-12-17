@@ -2,6 +2,7 @@
 
 use App\Models\Departemen;
 use App\Models\Pegawai;
+use App\Models\Pengaturan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -172,4 +173,20 @@ it('assigns a pegawai to two WFH groups at once', function () {
         ->assertSessionHas('success');
 
     expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['A', 'B']);
+});
+
+it('assigns an event group outside the rolling list', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+    Pengaturan::simpan('wfh_grup', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'kelompok' => ['23DES'],
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['23DES']);
 });

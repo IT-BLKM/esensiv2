@@ -41,7 +41,7 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
             'pegawai_ids' => ['required', 'array', 'min:1'],
             'pegawai_ids.*' => ['integer', 'exists:pegawai,id'],
             'kelompok' => ['present', 'array'],
-            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->daftarGrup())],
+            'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->semuaGrup())],
         ];
     }
 

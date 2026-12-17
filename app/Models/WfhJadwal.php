@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * Berbeda dari `wfh_hari` (pola hari dalam minggu yang berulang), baris di
  * sini hanya berlaku pada tanggal tersebut. Bila satu tanggal punya baris,
  * jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum
- * memakai JWFH, kelompok lain memakai JK02.
+ * memakai JWFH, sedangkan pegawai lain memakai shift terjadwalnya.
  */
 class WfhJadwal extends Model
 {

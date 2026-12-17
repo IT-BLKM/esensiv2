@@ -222,7 +222,7 @@
         </x-card>
 
         <x-card
-            title="Rolling WFH kelompok A/B"
+            title="Rolling WFH mingguan"
             subtitle="Kelompok yang sedang WFH memakai shift JWFH; kelompok lainnya memakai JK02. Hari tanpa shift tetap mengikuti jadwal per pegawai."
         >
             <form method="POST" action="{{ route('admin.konfigurasi.wfh.update') }}" class="flex flex-col gap-4">
@@ -266,6 +266,24 @@
                         @enderror
                     </div>
 
+                    <div>
+                        <label for="wfh_grup_acara" class="block text-sm font-medium text-gray-700">Kelompok acara/khusus (tidak ikut rolling)</label>
+                        <input
+                            id="wfh_grup_acara"
+                            name="wfh_grup_acara"
+                            type="text"
+                            value="{{ old('wfh_grup_acara', implode(',', $wfh['grup_acara'])) }}"
+                            placeholder="23DES,4JAN"
+                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                        <p class="mt-1 text-xs text-gray-500">Untuk jadwal WFH per tanggal dan penugasan pegawai, tanpa menggeser giliran rolling.</p>
+                        @error('wfh_grup_acara')
+                            <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label for="wfh_minggu_acuan" class="block text-sm font-medium text-gray-700">Minggu acuan (tanggal Senin)</label>
                         <input
@@ -372,7 +390,7 @@
 
         <x-card
             title="Jadwal WFH per tanggal"
-            subtitle="Untuk WFH satu hari tertentu, mis. 23 Desember dan 4 Januari. Jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum memakai JWFH, kelompok lain tetap di kantor (JK02)."
+            subtitle="Untuk WFH satu hari tertentu, mis. 23 Desember dan 4 Januari. Jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum memakai JWFH; pegawai lain tetap memakai shift terjadwalnya (JK01 Senin-Kamis, JK02 Jumat)."
         >
             <form method="POST" action="{{ route('admin.konfigurasi.wfh-jadwal.store') }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 @csrf
@@ -399,7 +417,7 @@
                         name="kelompok"
                         class="mt-1 block rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
                     >
-                        @foreach ($wfh['grup'] as $kelompok)
+                        @foreach ($wfh['semua_grup'] as $kelompok)
                             <option value="{{ $kelompok }}" @selected(old('kelompok') === $kelompok)>Kelompok {{ $kelompok }}</option>
                         @endforeach
                     </select>
@@ -447,14 +465,14 @@
 
         <x-card
             title="Kelompok WFH pegawai"
-            subtitle="Pindahkan banyak pegawai ke kelompok A/B atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
+            subtitle="Pindahkan banyak pegawai ke kelompok WFH atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
         >
             <form method="POST" action="{{ route('admin.konfigurasi.kelompok.update') }}" class="flex flex-col gap-4">
                 @csrf
                 @method('PUT')
 
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
-                    @foreach ($wfh['grup'] as $kelompok)
+                    @foreach ($wfh['semua_grup'] as $kelompok)
                         <span>Kelompok {{ $kelompok }}: <span class="font-semibold text-gray-900">{{ $rekapKelompok[$kelompok] ?? 0 }}</span></span>
                     @endforeach
                     <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] ?? 0 }}</span></span>
@@ -508,7 +526,7 @@
                     <fieldset class="flex-1">
                         <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
                         <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">
-                            @foreach ($wfh['grup'] as $kelompok)
+                            @foreach ($wfh['semua_grup'] as $kelompok)
                                 <label class="flex items-center gap-2 text-sm text-gray-700">
                                     <input
                                         type="checkbox"

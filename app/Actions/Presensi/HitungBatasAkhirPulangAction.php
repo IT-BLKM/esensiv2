@@ -36,6 +36,9 @@ class HitungBatasAkhirPulangAction
      */
     private const TOLERANSI_AKHIR_MENIT = 60;
 
+    /** @var array<string, CarbonImmutable> */
+    private array $tanggalCache = [];
+
     public function __construct(
         private readonly HitungMenitTerlambatAction $hitungMenitTerlambat,
         private readonly TentukanWaktuShiftAction $waktuShift,
@@ -56,7 +59,7 @@ class HitungBatasAkhirPulangAction
         }
 
         $menitTerlambat = ($this->hitungMenitTerlambat)($presensi);
-        $jamPulang = $this->waktuShift->pulang($presensi, CarbonImmutable::parse((string) $presensi->tgl_presensi));
+        $jamPulang = $this->waktuShift->pulang($presensi, $this->tanggalPresensi((string) $presensi->tgl_presensi));
 
         if ($jamPulang === null) {
             return null;
@@ -111,7 +114,7 @@ class HitungBatasAkhirPulangAction
             return $this->sekarang()->startOfMinute()->gt($batas->startOfMinute());
         }
 
-        $keluar = $this->waktuShift->keluar($presensi, CarbonImmutable::parse((string) $presensi->tgl_presensi));
+        $keluar = $this->waktuShift->keluar($presensi, $this->tanggalPresensi((string) $presensi->tgl_presensi));
 
         return $keluar !== null && $keluar->startOfMinute()->gt($batas->startOfMinute());
     }
@@ -148,6 +151,14 @@ class HitungBatasAkhirPulangAction
     private function sekarang(): CarbonImmutable
     {
         return CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'));
+    }
+
+    /**
+     * Parse tanggal presensi sekali per tanggal; dipanggil untuk setiap baris.
+     */
+    private function tanggalPresensi(string $tanggal): CarbonImmutable
+    {
+        return $this->tanggalCache[$tanggal] ??= CarbonImmutable::parse($tanggal);
     }
 
     /**
