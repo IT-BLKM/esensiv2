@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laporan;
 
+use App\Actions\Presensi\CariPresensiLintasHariAction;
 use App\Actions\Presensi\HitungBatasAkhirPulangAction;
 use App\Actions\Presensi\HitungMenitTerlambatAction;
 use App\Actions\Presensi\HitungPenggantianKeterlambatanAction;
@@ -23,6 +24,7 @@ class RekapKehadiranAction
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly HitungBatasAkhirPulangAction $batasAkhirPulang,
         private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
+        private readonly CariPresensiLintasHariAction $cariPresensiLintasHari,
     ) {}
 
     /**
@@ -114,12 +116,21 @@ class RekapKehadiranAction
             ),
         );
 
+        $presensiHariIni = $presensiTahun->firstWhere('tgl_presensi', $sekarang->toDateString())
+            ?? ($this->cariPresensiLintasHari)($pegawai, $sekarang);
+        $shiftHariIni = $this->shiftHariIni($pegawai, $sekarang);
+
+        if ($presensiHariIni !== null && $presensiHariIni->jamKerja instanceof JamKerja) {
+            $shiftHariIni = $presensiHariIni->jamKerja;
+        }
+
         return [
             'hariIni' => $this->ringkasHariIni(
                 $sekarang,
-                $this->shiftHariIni($pegawai, $sekarang),
-                $presensiTahun->firstWhere('tgl_presensi', $sekarang->toDateString()),
+                $shiftHariIni,
+                $presensiHariIni,
                 $kodeDiabaikan,
+                $this->wfhHariIni($pegawai, $sekarang, $presensiHariIni, $shiftHariIni),
             ),
             'bulanIni' => $this->ringkasBulanan($presensiBulan, $sekarang, $kodeDiabaikan),
             'tahunIni' => $this->ringkasTahunan($presensiTahun, $sekarang, $kodeDiabaikan),
@@ -154,14 +165,47 @@ class RekapKehadiranAction
             ->with(['jamKerja', 'pengajuan.cuti', 'penggantianKeterlambatan'])
             ->where('id_pegawai', $pegawai->id)
             ->where('tgl_presensi', $sekarang->toDateString())
-            ->first();
+            ->first()
+            ?? ($this->cariPresensiLintasHari)($pegawai, $sekarang);
+
+        $shift = $this->shiftHariIni($pegawai, $sekarang);
+
+        if ($presensi !== null && $presensi->jamKerja instanceof JamKerja) {
+            $shift = $presensi->jamKerja;
+        }
 
         return $this->ringkasHariIni(
             $sekarang,
-            $this->shiftHariIni($pegawai, $sekarang),
+            $shift,
             $presensi,
             $this->kodeJamKerjaDiabaikan(),
+            $this->wfhHariIni($pegawai, $sekarang, $presensi, $shift),
         );
+    }
+
+    /**
+     * Status WFH untuk tampilan radius. Untuk absen pulang shift malam,
+     * keputusan diambil pada tanggal presensinya (kemarin), bukan hari ini.
+     */
+    private function wfhHariIni(
+        Pegawai $pegawai,
+        CarbonImmutable $sekarang,
+        ?Presensi $presensi,
+        ?JamKerja $shift,
+    ): bool {
+        if (! $shift instanceof JamKerja) {
+            return false;
+        }
+
+        if ($shift->wfh) {
+            return true;
+        }
+
+        $tanggal = $presensi?->tgl_presensi !== null
+            ? CarbonImmutable::parse((string) $presensi->tgl_presensi, $this->zonaWaktu())
+            : $sekarang;
+
+        return $this->tentukanShiftEfektif->wfhPada($pegawai, $tanggal);
     }
 
     /**
@@ -531,6 +575,7 @@ class RekapKehadiranAction
         ?JamKerja $shift,
         ?Presensi $presensi,
         array $kodeDiabaikan,
+        bool $wfhHariIni = false,
     ): array {
         $menitTerlambat = $presensi === null ? 0 : $this->menitTerlambat($presensi, $kodeDiabaikan);
 
@@ -555,7 +600,7 @@ class RekapKehadiranAction
                 'jamMasuk' => $this->formatJam($shift->jam_masuk) ?? '-',
                 'akhirMasuk' => $this->formatJam($shift->akhir_masuk) ?? '-',
                 'jamPulang' => $this->formatJam($shift->jam_pulang) ?? '-',
-                'wfh' => (bool) $shift->wfh,
+                'wfh' => (bool) $shift->wfh || $wfhHariIni,
             ],
             'status' => $presensi?->status,
             'statusLabel' => $presensi?->labelStatus(),

@@ -3,6 +3,7 @@
 use App\Models\Pengaturan;
 use App\Models\User;
 use App\Models\WfhJadwal;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
 uses(LazilyRefreshDatabase::class);
@@ -102,4 +103,53 @@ it('accepts a schedule for an event group outside the rolling list', function ()
         'tanggal' => '2026-12-23',
         'kelompok' => '23DES',
     ]);
+});
+
+it('records an audit log when a schedule is added and deleted', function () {
+    $admin = adminJadwalWfh();
+
+    $this->actingAs($admin)
+        ->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+            'tanggal' => '2026-12-23',
+            'kelompok' => 'A',
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'));
+
+    $this->assertDatabaseHas('wfh_jadwal_log', [
+        'tanggal' => '2026-12-23',
+        'kelompok' => 'A',
+        'aksi' => 'tambah',
+        'id_admin' => $admin->id,
+    ]);
+
+    $jadwal = WfhJadwal::query()->sole();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.konfigurasi.wfh-jadwal.destroy', $jadwal))
+        ->assertRedirect(route('admin.konfigurasi.index'));
+
+    $this->assertDatabaseHas('wfh_jadwal_log', [
+        'tanggal' => '2026-12-23',
+        'kelompok' => 'A',
+        'aksi' => 'hapus',
+        'id_admin' => $admin->id,
+    ]);
+});
+
+it('warns when a past schedule is changed', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 09:00:00', 'Asia/Jakarta'));
+    $admin = adminJadwalWfh();
+
+    $this->actingAs($admin)
+        ->post(route('admin.konfigurasi.wfh-jadwal.store'), [
+            'tanggal' => '2026-12-10',
+            'kelompok' => 'A',
+        ])
+        ->assertSessionHas('warning');
+
+    $jadwal = WfhJadwal::query()->sole();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.konfigurasi.wfh-jadwal.destroy', $jadwal))
+        ->assertSessionHas('warning');
 });

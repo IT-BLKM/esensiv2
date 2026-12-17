@@ -152,7 +152,10 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
   punya pola hari WFH opsional. Pada minggu giliran, shift efektif menjadi `JWFH`
   hanya pada hari yang masuk pola (kosong = semua hari kerja); pada hari pola itu
   kelompok lain memakai `JK02`, sedangkan hari di luar pola memakai jadwal normal
-  pegawai. Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa.
+  pegawai. Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa, dan
+  shift pengganti hanya dipakai bila jamnya kompatibel dengan shift pegawai
+  (bukan lintas hari, tidak membuka absen lebih lambat, tidak memotong jam
+  pulang) - lihat ADR-0023. Keputusan WFH tetap dipakai untuk validasi radius.
 - **Riwayat berlaku**: keanggotaan kelompok disimpan ber-tanggal
   (`pegawai_wfh_kelompok`) dan konfigurasi disimpan di `wfh_konfigurasi_histori`,
   sehingga perubahan hari ini tidak mengubah laporan lampau.
@@ -160,6 +163,8 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
   dan 4 Jan), admin menyimpan tanggal + kelompok. Jadwal ini didahulukan dari
   rolling mingguan dan tetap berlaku walau rolling mati: kelompok tercantum
   memakai `JWFH`, sedangkan pegawai lain tetap memakai shift terjadwalnya.
+  Setiap perubahan jadwal dicatat di `wfh_jadwal_log`; mengubah tanggal lampau
+  memberi peringatan karena rekap dan TUKIN tanggal itu ikut berubah.
 - Pengaturan dibaca lewat `AmbilPengaturanWfhAction` dan ditulis lewat
   `SimpanPengaturanWfhAction` / `SimpanPolaWfhAction` / `SimpanJadwalWfhAction`.
 

@@ -8,9 +8,11 @@ use App\Actions\Pengaturan\AmbilLokasiKantorAction;
 use App\Actions\Pengaturan\HapusLokasiKantorAction;
 use App\Actions\Pengaturan\SimpanLokasiKantorAction;
 use App\Actions\Wfh\AmbilPengaturanWfhAction;
+use App\Actions\Wfh\CatatLogJadwalWfhAction;
 use App\Actions\Wfh\SimpanJadwalWfhAction;
 use App\Actions\Wfh\SimpanPengaturanWfhAction;
 use App\Actions\Wfh\SimpanPolaWfhAction;
+use App\Actions\Wfh\TentukanShiftEfektifAction;
 use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreJadwalWfhRequest;
@@ -25,7 +27,9 @@ use App\Models\KonfigurasiJamKerja;
 use App\Models\LokasiKantor;
 use App\Models\Pegawai;
 use App\Models\Pengaturan;
+use App\Models\User;
 use App\Models\WfhJadwal;
+use App\Models\WfhJadwalLog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -67,14 +71,28 @@ class KonfigurasiJamKerjaController extends Controller
             fn (array $kodePegawai): bool => $kodePegawai === [],
         )->count();
 
+        $masterWfh = JamKerja::query()
+            ->whereIn('kode', [
+                TentukanShiftEfektifAction::KODE_SHIFT_WFH,
+                TentukanShiftEfektifAction::KODE_SHIFT_KANTOR,
+            ])
+            ->get()
+            ->keyBy('kode');
+
         return view('admin.konfigurasi.index', [
             'daftarHari' => KonfigurasiJamKerja::HARI,
             'lokasi' => $ambilLokasi(),
             'wfh' => $wfh,
             'batasAkhirPulang' => $ambilBatasAkhirPulang(),
+            'shiftWfh' => $masterWfh->get(TentukanShiftEfektifAction::KODE_SHIFT_WFH),
+            'shiftKantor' => $masterWfh->get(TentukanShiftEfektifAction::KODE_SHIFT_KANTOR),
             'jadwalWfh' => WfhJadwal::query()
                 ->orderBy('tanggal')
                 ->orderBy('kelompok')
+                ->get(),
+            'logJadwalWfh' => WfhJadwalLog::query()
+                ->orderByDesc('id')
+                ->limit(10)
                 ->get(),
             'daftarPegawai' => $daftarPegawai,
             'anggotaKelompok' => $anggotaKelompok,
@@ -181,20 +199,50 @@ class KonfigurasiJamKerjaController extends Controller
     public function storeJadwalWfh(
         StoreJadwalWfhRequest $request,
         SimpanJadwalWfhAction $simpan,
+        CatatLogJadwalWfhAction $catatLog,
     ): RedirectResponse {
         $this->authorize('update', KonfigurasiJamKerja::class);
 
+        /** @var User $admin */
+        $admin = $request->user();
         $jadwal = $simpan($request->validated());
 
-        return redirect()->route('admin.konfigurasi.index')
-            ->with('success', 'Jadwal WFH '.CarbonImmutable::parse((string) $jadwal->tanggal)->format('d-m-Y')." kelompok {$jadwal->kelompok} disimpan.");
+        if ($jadwal->wasRecentlyCreated) {
+            ($catatLog)($admin, $jadwal, WfhJadwalLog::AKSI_TAMBAH);
+        }
+
+        $pesan = 'Jadwal WFH '.CarbonImmutable::parse((string) $jadwal->tanggal)->format('d-m-Y')." kelompok {$jadwal->kelompok} disimpan.";
+
+        if (CarbonImmutable::parse((string) $jadwal->tanggal)->lt(CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->startOfDay())) {
+            return redirect()->route('admin.konfigurasi.index')->with(
+                'warning',
+                $pesan.' Tanggal ini sudah lewat: rekap dan TUKIN tanggal tersebut ikut berubah.',
+            );
+        }
+
+        return redirect()->route('admin.konfigurasi.index')->with('success', $pesan);
     }
 
-    public function destroyJadwalWfh(WfhJadwal $jadwalWfh): RedirectResponse
-    {
+    public function destroyJadwalWfh(
+        WfhJadwal $jadwalWfh,
+        CatatLogJadwalWfhAction $catatLog,
+    ): RedirectResponse {
         $this->authorize('update', KonfigurasiJamKerja::class);
 
+        /** @var User $admin */
+        $admin = request()->user();
+        $lampau = CarbonImmutable::parse((string) $jadwalWfh->tanggal)
+            ->lt(CarbonImmutable::now((string) config('presensi.zona_waktu', 'Asia/Jakarta'))->startOfDay());
+
+        ($catatLog)($admin, $jadwalWfh, WfhJadwalLog::AKSI_HAPUS);
         $jadwalWfh->delete();
+
+        if ($lampau) {
+            return redirect()->route('admin.konfigurasi.index')->with(
+                'warning',
+                'Jadwal WFH tanggal lampau dihapus: rekap dan TUKIN tanggal tersebut ikut berubah.',
+            );
+        }
 
         return redirect()->route('admin.konfigurasi.index')
             ->with('success', 'Jadwal WFH per tanggal dihapus.');

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Actions\Wfh\TentukanShiftEfektifAction;
+use App\Models\JamKerja;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -24,7 +25,40 @@ class UpdateWfhRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'wfh_aktif' => ['sometimes', 'boolean'],
+            'wfh_aktif' => [
+                'sometimes',
+                'boolean',
+                /*
+                 * Rolling hanya bermakna bila shift JWFH (WFH) dan JK02
+                 * (kantor) tersedia. Tanpa keduanya, pegawai WFH bisa
+                 * mendapat shift kantor dan ditolak radius saat absen dari
+                 * rumah.
+                 */
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+                        return;
+                    }
+
+                    $kurang = [];
+                    $shiftWfh = JamKerja::query()
+                        ->where('kode', TentukanShiftEfektifAction::KODE_SHIFT_WFH)
+                        ->first();
+
+                    if ($shiftWfh === null) {
+                        $kurang[] = TentukanShiftEfektifAction::KODE_SHIFT_WFH;
+                    } elseif (! $shiftWfh->wfh) {
+                        $kurang[] = TentukanShiftEfektifAction::KODE_SHIFT_WFH.' (tandai boleh WFH)';
+                    }
+
+                    if (! JamKerja::query()->where('kode', TentukanShiftEfektifAction::KODE_SHIFT_KANTOR)->exists()) {
+                        $kurang[] = TentukanShiftEfektifAction::KODE_SHIFT_KANTOR;
+                    }
+
+                    if ($kurang !== []) {
+                        $fail('Rolling WFH butuh master shift '.implode(', ', $kurang).'. Lengkapi dulu di menu Jam Kerja.');
+                    }
+                },
+            ],
             'wfh_minggu_acuan' => ['required', 'date_format:Y-m-d'],
             'wfh_grup' => [
                 'required',

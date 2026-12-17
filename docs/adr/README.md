@@ -37,3 +37,4 @@ alasannya.
 | [0020](0020-satu-shift-per-hari.md) | Satu shift per hari per pegawai | Diterima (batasan domain) |
 | [0021](0021-wfh-jadwal-shift-terjadwal.md) | Jadwal WFH per tanggal tidak memaksa JK02 untuk pegawai lain | Diterima |
 | [0022](0022-kelompok-acara-wfh.md) | Kelompok acara WFH terpisah dari kelompok rolling | Diterima |
+| [0023](0023-substitusi-wfh-jam-shift.md) | Substitusi WFH tidak boleh merusak jam shift pegawai | Diterima |
