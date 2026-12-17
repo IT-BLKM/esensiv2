@@ -482,3 +482,31 @@ it('offers the e-Kinerja portal in the checkout overlay', function () {
         ->assertSee('target="_blank"', false)
         ->assertSee('Ingin membuka portal e-Kinerja sekarang?');
 });
+
+it('offers checkout after midnight for an open night shift from yesterday', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $malam = JamKerja::factory()->create([
+        'kode' => 'JMLM',
+        'nama' => 'Shift Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:00:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+    Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $malam->id,
+        'tgl_presensi' => '2026-11-25',
+        'jam_masuk' => '22:05:00',
+        'jam_keluar' => null,
+        'status' => 'hadir',
+    ]);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-26 06:05:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)->get(route('presensi.index'))
+        ->assertOk()
+        ->assertSee('data-mode="keluar"', false)
+        ->assertSee('data-bisa-absen="1"', false)
+        ->assertSee('Absen Pulang');
+});

@@ -225,6 +225,21 @@
             title="Rolling WFH mingguan"
             subtitle="Kelompok yang sedang WFH memakai shift JWFH; kelompok lainnya memakai JK02. Hari tanpa shift tetap mengikuti jadwal per pegawai."
         >
+            @if ($shiftWfh === null || $shiftKantor === null || ! $shiftWfh->wfh)
+                <x-alert variant="warning" class="mb-4">
+                    Master shift WFH belum lengkap:
+                    @if ($shiftWfh === null)
+                        shift <strong>JWFH</strong> belum ada.
+                    @elseif (! $shiftWfh->wfh)
+                        shift <strong>JWFH</strong> belum ditandai "boleh WFH".
+                    @endif
+                    @if ($shiftKantor === null)
+                        Shift <strong>JK02</strong> belum ada.
+                    @endif
+                    Rolling dan jadwal per tanggal tetap memakai shift terjadwal pegawai sampai master ini dilengkapi di menu Jam Kerja.
+                </x-alert>
+            @endif
+
             <form method="POST" action="{{ route('admin.konfigurasi.wfh.update') }}" class="flex flex-col gap-4">
                 @csrf
                 @method('PUT')
@@ -461,6 +476,22 @@
                     </tbody>
                 </table>
             </div>
+
+            @if ($logJadwalWfh->isNotEmpty())
+                <div class="mt-4">
+                    <p class="text-xs font-medium text-gray-700">Riwayat perubahan terakhir</p>
+                    <ul class="mt-1 space-y-1 text-xs text-gray-500">
+                        @foreach ($logJadwalWfh as $log)
+                            <li>
+                                {{ $log->created_at?->locale('id')->translatedFormat('d M Y H:i') ?? '-' }} ·
+                                {{ $log->aksi === \App\Models\WfhJadwalLog::AKSI_HAPUS ? 'Hapus' : 'Tambah' }}
+                                kelompok {{ $log->kelompok }} untuk {{ \Carbon\CarbonImmutable::parse((string) $log->tanggal)->format('d/m/Y') }}
+                                oleh {{ $log->admin_nama }}
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
         </x-card>
 
         <x-card

@@ -36,8 +36,10 @@ use Throwable;
  * mingguan.
  *
  * Shift yang sengaja diabaikan (mis. JK03 untuk akhir pekan) tidak pernah
- * ditimpa. Semua pemakai jadwal harus lewat action ini agar jam yang dipakai
- * konsisten.
+ * ditimpa. Shift pengganti juga hanya dipakai bila jamnya kompatibel dengan
+ * shift terjadwal (bukan lintas hari, tidak membuka absen lebih lambat, tidak
+ * memotong jam pulang) - lihat ADR-0023. Semua pemakai jadwal harus lewat
+ * action ini agar jam yang dipakai konsisten.
  *
  * Konfigurasi dan keanggotaan dibaca dari riwayat berlaku pada tanggal
  * tersebut, sehingga perubahan hari ini tidak mengubah laporan lampau.
@@ -104,47 +106,39 @@ class TentukanShiftEfektifAction
             return $shiftTerjadwal;
         }
 
-        // Jadwal per tanggal didahulukan, bahkan saat rolling tidak aktif.
-        $jadwalKhusus = $this->jadwalKhusus($tanggal);
+        $putusan = $this->putusan($pegawai, $tanggal);
 
-        if ($jadwalKhusus !== null) {
-            return $this->shiftJadwalKhusus($pegawai, $tanggal, $shiftTerjadwal, $jadwalKhusus);
-        }
-
-        $konfigurasi = $this->konfigurasiPada($tanggal);
-
-        if ($konfigurasi === null || ! $konfigurasi['aktif'] || $konfigurasi['minggu_acuan'] === null) {
+        if ($putusan === null) {
             return $shiftTerjadwal;
         }
 
-        $kantor = $this->shift(self::KODE_SHIFT_KANTOR);
-        $wfh = $this->shift(self::KODE_SHIFT_WFH);
+        $pengganti = $putusan['wfh']
+            ? $this->shift(self::KODE_SHIFT_WFH)
+            : ($putusan['ganti_kantor'] ? $this->shift(self::KODE_SHIFT_KANTOR) : null);
 
-        if (! $kantor instanceof JamKerja || ! $wfh instanceof JamKerja) {
+        /*
+         * Shift pengganti hanya dipakai bila jamnya kompatibel. Tanpa ini,
+         * pegawai shift malam/pagi bisa kehilangan jam absennya sendiri
+         * (mis. tidak bisa absen pulang setelah tengah malam).
+         */
+        if (! $pengganti instanceof JamKerja || ! $this->kompatibel($shiftTerjadwal, $pengganti)) {
             return $shiftTerjadwal;
         }
 
-        $kelompokPegawai = $this->kelompokPegawai($pegawai, $tanggal);
+        return $pengganti;
+    }
 
-        if ($kelompokPegawai === []) {
-            return $shiftTerjadwal;
-        }
+    /**
+     * Apakah pegawai dijadwalkan WFH pada tanggal itu.
+     *
+     * Dipakai validasi radius presensi: keputusan WFH tidak boleh bergantung
+     * pada ada/tidaknya baris shift JWFH atau kompatibilitas jam shift.
+     */
+    public function wfhPada(Pegawai $pegawai, CarbonInterface $tanggal): bool
+    {
+        $putusan = $this->putusan($pegawai, $this->tanggalKantor($tanggal));
 
-        $grupWfh = $this->kelompokWfh($tanggal);
-
-        if ($grupWfh === null) {
-            return $shiftTerjadwal;
-        }
-
-        $pola = $konfigurasi['pola'][$grupWfh] ?? [];
-
-        if ($pola !== [] && ! in_array($this->namaHari($tanggal), $pola, true)) {
-            // Hari di luar pola WFH: jadwal normal pegawai tetap berlaku
-            // (mis. Senin JK01), bukan dipaksa shift kantor.
-            return $shiftTerjadwal;
-        }
-
-        return in_array($grupWfh, $kelompokPegawai, true) ? $wfh : $kantor;
+        return ($putusan['wfh'] ?? false) === true;
     }
 
     public function rollingAktif(): bool
@@ -383,31 +377,75 @@ class TentukanShiftEfektifAction
     }
 
     /**
-     * Shift pada tanggal dengan jadwal WFH khusus: kelompok yang tercantum
-     * memakai JWFH, pegawai lain tetap memakai shift terjadwalnya (JK01
-     * Senin-Kamis, JK02 Jumat) - tidak dipaksa JK02.
+     * Keputusan WFH pada satu tanggal, tanpa melihat shift terjadwal.
      *
-     * @param  list<string>  $kelompokJadwal
+     * `wfh` = pegawai benar-benar WFH; `ganti_kantor` = hari pola rolling
+     * tetapi pegawai sedang bukan kelompok giliran, sehingga shift kantor
+     * dipakai bila jamnya kompatibel. Null = tidak ada aturan yang berlaku.
+     *
+     * @return array{wfh: bool, ganti_kantor: bool}|null
      */
-    private function shiftJadwalKhusus(
-        Pegawai $pegawai,
-        CarbonInterface $tanggal,
-        JamKerja $terjadwal,
-        array $kelompokJadwal,
-    ): JamKerja {
-        $wfh = $this->shift(self::KODE_SHIFT_WFH);
+    private function putusan(Pegawai $pegawai, CarbonInterface $tanggal): ?array
+    {
+        // Jadwal per tanggal didahulukan, bahkan saat rolling tidak aktif.
+        $jadwalKhusus = $this->jadwalKhusus($tanggal);
 
-        if (! $wfh instanceof JamKerja) {
-            return $terjadwal;
+        if ($jadwalKhusus !== null) {
+            $kelompokPegawai = $this->kelompokPegawai($pegawai, $tanggal);
+
+            return [
+                'wfh' => $kelompokPegawai !== []
+                    && array_intersect($jadwalKhusus, $kelompokPegawai) !== [],
+                'ganti_kantor' => false,
+            ];
+        }
+
+        $konfigurasi = $this->konfigurasiPada($tanggal);
+
+        if ($konfigurasi === null || ! $konfigurasi['aktif'] || $konfigurasi['minggu_acuan'] === null) {
+            return null;
         }
 
         $kelompokPegawai = $this->kelompokPegawai($pegawai, $tanggal);
 
         if ($kelompokPegawai === []) {
-            return $terjadwal;
+            return null;
         }
 
-        return array_intersect($kelompokJadwal, $kelompokPegawai) === [] ? $terjadwal : $wfh;
+        $grupWfh = $this->kelompokWfh($tanggal);
+
+        if ($grupWfh === null) {
+            return null;
+        }
+
+        $pola = $konfigurasi['pola'][$grupWfh] ?? [];
+
+        if ($pola !== [] && ! in_array($this->namaHari($tanggal), $pola, true)) {
+            // Hari di luar pola WFH: jadwal normal pegawai tetap berlaku
+            // (mis. Senin JK01), bukan dipaksa shift kantor.
+            return null;
+        }
+
+        $wfh = in_array($grupWfh, $kelompokPegawai, true);
+
+        return ['wfh' => $wfh, 'ganti_kantor' => ! $wfh];
+    }
+
+    /**
+     * Shift pengganti tidak boleh merusak jam absen pegawai:
+     * - shift terjadwal lintas tengah malam tidak pernah diganti (absen
+     *   pulangnya bergantung pada shift asli),
+     * - jam buka absen masuk tidak boleh lebih lambat,
+     * - jam pulang tidak boleh lebih awal.
+     */
+    private function kompatibel(JamKerja $terjadwal, JamKerja $pengganti): bool
+    {
+        if ($terjadwal->jam_pulang <= $terjadwal->jam_masuk) {
+            return false;
+        }
+
+        return $pengganti->awal_masuk <= $terjadwal->awal_masuk
+            && $pengganti->jam_pulang >= $terjadwal->jam_pulang;
     }
 
     /**

@@ -28,6 +28,7 @@ class StorePresensiAction
         private readonly AmbilLokasiKantorAction $ambilLokasiKantor,
         private readonly HitungPenggantianKeterlambatanAction $hitungPenggantian,
         private readonly TentukanShiftEfektifAction $tentukanShiftEfektif,
+        private readonly CariPresensiLintasHariAction $cariPresensiLintasHari,
     ) {}
 
     /**
@@ -107,29 +108,7 @@ class StorePresensiAction
                  * shift-nya melewati tengah malam.
                  */
                 if ($presensi === null && $jenis === 'keluar') {
-                    $kandidat = Presensi::query()
-                        ->with('jamKerja')
-                        ->where('id_pegawai', $pegawai->id)
-                        ->where('tgl_presensi', $sekarang->subDay()->toDateString())
-                        ->whereNull('jam_keluar')
-                        ->lockForUpdate()
-                        ->first();
-
-                    $masukKandidat = null;
-                    $pulangKandidat = null;
-
-                    if ($kandidat !== null) {
-                        $masukKandidat = $kandidat->shift_jam_masuk ?? $kandidat->jamKerja?->jam_masuk;
-                        $pulangKandidat = $kandidat->shift_jam_pulang ?? $kandidat->jamKerja?->jam_pulang;
-                    }
-
-                    if (
-                        $masukKandidat !== null
-                        && $pulangKandidat !== null
-                        && $pulangKandidat <= $masukKandidat
-                    ) {
-                        $presensi = $kandidat;
-                    }
+                    $presensi = ($this->cariPresensiLintasHari)($pegawai, $sekarang, kunci: true);
                 }
 
                 /*
@@ -146,8 +125,17 @@ class StorePresensiAction
                  * Shift WFH (#160) boleh absen dari luar radius kantor. Koordinat
                  * tetap diminta dan direkam untuk riwayat; hanya validasi radius
                  * yang dilewati. Wajah tetap wajib terdeteksi.
+                 *
+                 * Keputusan WFH diambil terpisah dari shift pengganti: bila
+                 * JWFH belum ada atau shiftnya tidak kompatibel, pegawai tetap
+                 * berhak absen dari rumah. Untuk absen pulang shift malam,
+                 * tanggal yang dinilai adalah tanggal presensinya (kemarin).
                  */
-                if (! $shift->wfh) {
+                $tanggalWfh = $presensi?->tgl_presensi !== null
+                    ? CarbonImmutable::parse((string) $presensi->tgl_presensi, (string) config('presensi.zona_waktu', 'Asia/Jakarta'))
+                    : $sekarang;
+
+                if (! $shift->wfh && ! $this->tentukanShiftEfektif->wfhPada($pegawai, $tanggalWfh)) {
                     $this->pastikanDalamRadius($koordinat);
                 }
 

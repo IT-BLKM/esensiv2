@@ -11,6 +11,7 @@ use App\Models\Pengaturan;
 use App\Models\PenggantianKeterlambatan;
 use App\Models\Presensi;
 use App\Models\User;
+use App\Models\WfhHari;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -218,7 +219,7 @@ it('uses the rolling WFH shift and skips the radius for the scheduled group', fu
 it('uses the shift recorded at check-in when checking out after a WFH setting change', function () {
     [$user, $pegawai] = akunStorePresensi();
     $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
-    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor', 'jam_pulang' => '17:00:00']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor', 'jam_pulang' => '15:30:00']);
     $wfh = JamKerja::factory()->create([
         'kode' => 'JWFH',
         'nama' => 'Work From Home',
@@ -755,4 +756,89 @@ it('keeps half day dinas luar out of early checkout even with confirmation', fun
         ->assertJsonPath('type', 'dl_setengah');
 
     expect(Presensi::query()->sole()->jam_keluar)->toBeNull();
+});
+
+it('accepts wfh attendance outside the radius even when the wfh shift is missing', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    $kantor = JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    jadwalkanStorePresensi($pegawai, $kantor);
+    aturRollingWfhStore();
+
+    // JWFH sengaja tidak dibuat: keputusan WFH tetap berlaku untuk radius.
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertCreated()
+        ->assertJsonPath('status', 'success');
+});
+
+it('accepts an early clock-in when the wfh shift opens later', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pagi = JamKerja::factory()->create([
+        'kode' => 'PAGI',
+        'nama' => 'Shift Pagi',
+        'awal_masuk' => '05:30:00',
+        'jam_masuk' => '06:00:00',
+        'akhir_masuk' => '07:00:00',
+        'jam_pulang' => '14:00:00',
+    ]);
+    JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    JamKerja::factory()->create([
+        'kode' => 'JWFH',
+        'nama' => 'Work From Home',
+        'awal_masuk' => '07:00:00',
+        'jam_masuk' => '07:30:00',
+        'akhir_masuk' => '09:30:00',
+        'jam_pulang' => '16:30:00',
+        'wfh' => true,
+    ]);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    jadwalkanStorePresensi($pegawai, $pagi);
+    aturRollingWfhStore();
+
+    // 05:45 sudah boleh absen di shift asli, walau JWFH baru buka 07:00.
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 05:45:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi())
+        ->assertCreated();
+
+    expect(Presensi::query()->sole()->jamKerja?->kode)->toBe('PAGI');
+});
+
+it('records checkout after midnight for a wfh night shift', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $malam = JamKerja::factory()->create([
+        'kode' => 'JMLM',
+        'nama' => 'Shift Malam',
+        'awal_masuk' => '21:00:00',
+        'jam_masuk' => '22:00:00',
+        'akhir_masuk' => '23:00:00',
+        'jam_pulang' => '06:00:00',
+    ]);
+    JamKerja::factory()->create(['kode' => 'JK02', 'nama' => 'Kantor']);
+    JamKerja::factory()->create(['kode' => 'JWFH', 'nama' => 'Work From Home', 'wfh' => true]);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    jadwalkanStorePresensi($pegawai, $malam, 'Rabu');
+    jadwalkanStorePresensi($pegawai, $malam, 'Kamis');
+    WfhHari::query()->create(['kelompok' => 'A', 'hari' => 'Rabu']);
+    WfhHari::query()->create(['kelompok' => 'B', 'hari' => 'Rabu']);
+    aturRollingWfhStore();
+
+    // Di luar radius: WFH hari Rabu membolehkan absen dari rumah.
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 22:05:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))->assertCreated();
+
+    // Shift malam tidak diganti JWFH, jadi absen pulang setelah tengah malam
+    // tetap menemukan baris kemarin.
+    expect(Presensi::query()->sole()->jamKerja?->kode)->toBe('JMLM');
+
+    // Kamis bukan hari pola, tetapi keputusan WFH mengikuti tanggal presensi
+    // (Rabu), jadi absen pulang dari rumah tetap diterima.
+    $this->travelTo(CarbonImmutable::parse('2026-11-26 06:05:00', 'Asia/Jakarta'));
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar', koordinat: koordinatLuarPresensi()))
+        ->assertOk();
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('06:05:00');
 });
