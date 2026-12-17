@@ -390,7 +390,7 @@
 
         <x-card
             title="Jadwal WFH per tanggal"
-            subtitle="Untuk WFH satu hari tertentu, mis. 23 Desember dan 4 Januari. Jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum memakai JWFH, kelompok lain tetap di kantor (JK02)."
+            subtitle="Untuk WFH satu hari tertentu, mis. 23 Desember dan 4 Januari. Jadwal ini didahulukan dari rolling mingguan: kelompok yang tercantum memakai JWFH; pegawai lain tetap memakai shift terjadwalnya (JK01 Senin-Kamis, JK02 Jumat)."
         >
             <form method="POST" action="{{ route('admin.konfigurasi.wfh-jadwal.store') }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
                 @csrf

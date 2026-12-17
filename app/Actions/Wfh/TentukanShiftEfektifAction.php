@@ -30,9 +30,10 @@ use Throwable;
  * giliran A/B.
  *
  * Jadwal WFH per tanggal (`wfh_jadwal`) didahulukan dari rolling: bila tanggal
- * itu punya baris, kelompok yang tercantum memakai JWFH dan kelompok lain
- * memakai JK02, tanpa menunggu rolling aktif. Ini untuk kegiatan satu hari
- * seperti WFH 23 Desember atau 4 Januari yang tidak mengikuti pola mingguan.
+ * itu punya baris, kelompok yang tercantum memakai JWFH dan pegawai lain tetap
+ * memakai shift terjadwalnya, tanpa menunggu rolling aktif. Ini untuk kegiatan
+ * satu hari seperti WFH 23 Desember atau 4 Januari yang tidak mengikuti pola
+ * mingguan.
  *
  * Shift yang sengaja diabaikan (mis. JK03 untuk akhir pekan) tidak pernah
  * ditimpa. Semua pemakai jadwal harus lewat action ini agar jam yang dipakai
@@ -383,7 +384,8 @@ class TentukanShiftEfektifAction
 
     /**
      * Shift pada tanggal dengan jadwal WFH khusus: kelompok yang tercantum
-     * memakai JWFH, kelompok lain di kantor (JK02).
+     * memakai JWFH, pegawai lain tetap memakai shift terjadwalnya (JK01
+     * Senin-Kamis, JK02 Jumat) - tidak dipaksa JK02.
      *
      * @param  list<string>  $kelompokJadwal
      */
@@ -393,10 +395,9 @@ class TentukanShiftEfektifAction
         JamKerja $terjadwal,
         array $kelompokJadwal,
     ): JamKerja {
-        $kantor = $this->shift(self::KODE_SHIFT_KANTOR);
         $wfh = $this->shift(self::KODE_SHIFT_WFH);
 
-        if (! $kantor instanceof JamKerja || ! $wfh instanceof JamKerja) {
+        if (! $wfh instanceof JamKerja) {
             return $terjadwal;
         }
 
@@ -406,7 +407,7 @@ class TentukanShiftEfektifAction
             return $terjadwal;
         }
 
-        return array_intersect($kelompokJadwal, $kelompokPegawai) === [] ? $kantor : $wfh;
+        return array_intersect($kelompokJadwal, $kelompokPegawai) === [] ? $terjadwal : $wfh;
     }
 
     /**

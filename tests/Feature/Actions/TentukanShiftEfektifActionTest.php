@@ -116,7 +116,7 @@ it('uses the date schedule ahead of the weekly rotation', function () {
     $resolver = app(TentukanShiftEfektifAction::class);
     $rabu = CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta');
 
-    expect($resolver($kelompokA, $rabu)?->kode)->toBe('JK02')
+    expect($resolver($kelompokA, $rabu)?->kode)->toBe('JK01')
         ->and($resolver($kelompokB, $rabu)?->kode)->toBe('JWFH');
 });
 
@@ -133,7 +133,7 @@ it('applies the date schedule even when rolling is off', function () {
     $tanggal = CarbonImmutable::parse('2026-12-23', 'Asia/Jakarta');
 
     expect($resolver($kelompokA, $tanggal)?->kode)->toBe('JWFH')
-        ->and($resolver($kelompokB, $tanggal)?->kode)->toBe('JK02');
+        ->and($resolver($kelompokB, $tanggal)?->kode)->toBe('JK01');
 });
 
 it('supports both groups wfh on one date and leaves other dates normal', function () {
@@ -340,5 +340,5 @@ it('applies a date schedule to an event group outside the rolling list', functio
     $rabu = CarbonImmutable::parse('2026-12-23', 'Asia/Jakarta');
 
     expect($resolver($acara, $rabu)?->kode)->toBe('JWFH')
-        ->and($resolver($kelompokA, $rabu)?->kode)->toBe('JK02');
+        ->and($resolver($kelompokA, $rabu)?->kode)->toBe('JK01');
 });

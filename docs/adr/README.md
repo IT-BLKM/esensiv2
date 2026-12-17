@@ -35,3 +35,5 @@ alasannya.
 | [0018](0018-pegawai-nonaktif-tidak-bisa-login.md) | Pegawai nonaktif tidak bisa login | Diterima |
 | [0019](0019-banyak-lokasi-kantor.md) | Banyak lokasi kantor untuk validasi absen | Diterima |
 | [0020](0020-satu-shift-per-hari.md) | Satu shift per hari per pegawai | Diterima (batasan domain) |
+| [0021](0021-wfh-jadwal-shift-terjadwal.md) | Jadwal WFH per tanggal tidak memaksa JK02 untuk pegawai lain | Diterima |
+| [0022](0022-kelompok-acara-wfh.md) | Kelompok acara WFH terpisah dari kelompok rolling | Diterima |
