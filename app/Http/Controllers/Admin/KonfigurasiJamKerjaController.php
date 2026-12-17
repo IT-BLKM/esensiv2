@@ -55,7 +55,7 @@ class KonfigurasiJamKerjaController extends Controller
                 ->all(),
         ]);
 
-        $rekapKelompok = collect($wfh['grup'])->mapWithKeys(
+        $rekapKelompok = collect($wfh['semua_grup'])->mapWithKeys(
             fn (string $kode): array => [
                 $kode => $anggotaKelompok->filter(
                     fn (array $kodePegawai): bool => in_array($kode, $kodePegawai, true),

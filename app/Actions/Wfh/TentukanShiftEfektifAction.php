@@ -12,6 +12,7 @@ use App\Models\WfhJadwal;
 use App\Models\WfhKonfigurasiHistori;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -22,6 +23,11 @@ use Throwable;
  * kelompok yang sedang WFH memakai JWFH pada hari yang masuk pola harinya
  * (bila pola kosong: semua hari kerja), kelompok lain memakai JK02 pada hari
  * pola itu. Hari di luar pola memakai jadwal normal pegawai.
+ *
+ * `wfh_grup` adalah daftar giliran rolling. Kelompok acara/khusus
+ * (`wfh_grup_acara`, mis. 23DES) boleh dipakai keanggotaan dan jadwal per
+ * tanggal tanpa ikut berputar, sehingga kegiatan satu hari tidak menggeser
+ * giliran A/B.
  *
  * Jadwal WFH per tanggal (`wfh_jadwal`) didahulukan dari rolling: bila tanggal
  * itu punya baris, kelompok yang tercantum memakai JWFH dan kelompok lain
@@ -46,17 +52,32 @@ class TentukanShiftEfektifAction
     /** @var array<string, JamKerja|null> */
     private array $shiftCache = [];
 
+    /** @var array<string, JamKerja|null> */
+    private array $shiftTerjadwalCache = [];
+
     /** @var array<string, array{aktif: bool, minggu_acuan: CarbonImmutable|null, kelompok_acuan: string|null, grup: list<string>, pola: array<string, list<string>>}|null> */
     private array $konfigurasiCache = [];
 
+    /** @var Collection<int, WfhKonfigurasiHistori>|null */
+    private ?Collection $konfigurasiSemua = null;
+
     /** @var array<string, list<string>|null> */
     private array $jadwalKhususCache = [];
+
+    /** @var array<string, list<string>>|null */
+    private ?array $jadwalKhususSemua = null;
 
     /** @var array<int, list<array{kelompok: string, mulai: string, sampai: string|null}>> */
     private array $keanggotaanCache = [];
 
     /** @var list<string>|null */
     private ?array $grupSekarangCache = null;
+
+    /** @var list<string>|null */
+    private ?array $grupAcaraCache = null;
+
+    /** @var list<string>|null */
+    private ?array $semuaGrupCache = null;
 
     public function __invoke(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
     {
@@ -200,6 +221,31 @@ class TentukanShiftEfektifAction
     }
 
     /**
+     * Kelompok acara/khusus yang dipakai jadwal per tanggal dan penugasan
+     * pegawai, tetapi TIDAK ikut giliran rolling mingguan.
+     *
+     * @return list<string>
+     */
+    public function daftarGrupAcara(): array
+    {
+        return $this->grupAcaraCache ??= self::parseGrup(Pengaturan::nilai('wfh_grup_acara', ''));
+    }
+
+    /**
+     * Semua kelompok yang boleh dipakai keanggotaan dan jadwal per tanggal:
+     * kelompok rolling ditambah kelompok acara.
+     *
+     * @return list<string>
+     */
+    public function semuaGrup(): array
+    {
+        return $this->semuaGrupCache ??= array_values(array_unique([
+            ...$this->daftarGrup(),
+            ...$this->daftarGrupAcara(),
+        ]));
+    }
+
+    /**
      * Pola hari yang tersimpan sekarang (untuk form admin).
      *
      * @return array<string, list<string>>
@@ -236,13 +282,18 @@ class TentukanShiftEfektifAction
     public function shiftTerjadwal(Pegawai $pegawai, CarbonInterface $tanggal): ?JamKerja
     {
         $namaHari = KonfigurasiJamKerja::HARI[$this->tanggalKantor($tanggal)->dayOfWeekIso - 1];
+        $kunci = $pegawai->id.'|'.$namaHari;
 
-        return KonfigurasiJamKerja::query()
-            ->with('jamKerja')
-            ->where('id_pegawai', $pegawai->id)
-            ->where('hari', $namaHari)
-            ->first()
-            ?->jamKerja;
+        if (! array_key_exists($kunci, $this->shiftTerjadwalCache)) {
+            $this->shiftTerjadwalCache[$kunci] = KonfigurasiJamKerja::query()
+                ->with('jamKerja')
+                ->where('id_pegawai', $pegawai->id)
+                ->where('hari', $namaHari)
+                ->first()
+                ?->jamKerja;
+        }
+
+        return $this->shiftTerjadwalCache[$kunci];
     }
 
     /**
@@ -258,11 +309,11 @@ class TentukanShiftEfektifAction
             return $this->konfigurasiCache[$key];
         }
 
-        $baris = WfhKonfigurasiHistori::query()
-            ->where('berlaku_mulai', '<=', $key)
+        $baris = ($this->konfigurasiSemua ??= WfhKonfigurasiHistori::query()
             ->orderByDesc('berlaku_mulai')
             ->orderByDesc('id')
-            ->first();
+            ->get())
+            ->first(fn (WfhKonfigurasiHistori $item): bool => (string) $item->getRawOriginal('berlaku_mulai') <= $key);
 
         if ($baris === null) {
             return $this->konfigurasiCache[$key] = null;
@@ -366,8 +417,21 @@ class TentukanShiftEfektifAction
         $kunci = $tanggal->format('Y-m-d');
 
         if (! array_key_exists($kunci, $this->jadwalKhususCache)) {
-            $kelompok = WfhJadwal::kelompokPada($tanggal);
-            $this->jadwalKhususCache[$kunci] = $kelompok === [] ? null : $kelompok;
+            /*
+             * Semua jadwal per tanggal dimuat sekali: rekap tahunan memanggil
+             * ini untuk ratusan tanggal dan isinya sangat sedikit.
+             */
+            $this->jadwalKhususSemua ??= WfhJadwal::query()
+                ->orderBy('kelompok')
+                ->get(['tanggal', 'kelompok'])
+                ->groupBy(fn (WfhJadwal $item): string => substr((string) $item->tanggal, 0, 10))
+                ->map(fn ($items): array => $items->pluck('kelompok')
+                    ->map(fn (mixed $kode): string => (string) $kode)
+                    ->values()
+                    ->all())
+                ->all();
+
+            $this->jadwalKhususCache[$kunci] = $this->jadwalKhususSemua[$kunci] ?? null;
         }
 
         return $this->jadwalKhususCache[$kunci];

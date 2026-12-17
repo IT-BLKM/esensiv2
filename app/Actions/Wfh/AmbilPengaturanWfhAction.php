@@ -21,6 +21,8 @@ class AmbilPengaturanWfhAction
      *     kelompok_acuan: string,
      *     kelompok_minggu_ini: string|null,
      *     grup: list<string>,
+     *     grup_acara: list<string>,
+     *     semua_grup: list<string>,
      *     pola: array<string, list<string>>
      * }
      */
@@ -35,6 +37,8 @@ class AmbilPengaturanWfhAction
             'kelompok_acuan' => $this->tentukanShift->kelompokAcuan(),
             'kelompok_minggu_ini' => $this->tentukanShift->kelompokWfh($sekarang),
             'grup' => $this->tentukanShift->daftarGrup(),
+            'grup_acara' => $this->tentukanShift->daftarGrupAcara(),
+            'semua_grup' => $this->tentukanShift->semuaGrup(),
             'pola' => $this->tentukanShift->polaSaatIni(),
         ];
     }

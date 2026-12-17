@@ -8,6 +8,7 @@ use App\Models\Pegawai;
 use App\Models\Pengajuan;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Hitung potongan TUKIN akibat cuti sakit (issue #173).
@@ -26,6 +27,9 @@ class HitungPotonganCutiSakitAction
     private const BATAS_BIASA = 3;
 
     private const BATAS_RAWAT_INAP = 25;
+
+    /** @var array<int, Collection<int, Pengajuan>> */
+    private array $episodeCache = [];
 
     public function __construct(
         private readonly DaftarHariKerjaAction $daftarHariKerja,
@@ -56,7 +60,11 @@ class HitungPotonganCutiSakitAction
         $mulai = CarbonImmutable::parse($mulai->format('Y-m-d'))->startOfDay();
         $selesai = CarbonImmutable::parse($selesai->format('Y-m-d'))->startOfDay();
 
-        $pengajuan = Pengajuan::query()
+        /*
+         * Semua episode sakit pegawai dimuat sekali per instance; rekap
+         * tahunan memanggil action ini dua belas kali per pegawai.
+         */
+        $semuaEpisode = $this->episodeCache[$pegawai->id] ??= Pengajuan::query()
             ->where('id_pegawai', $pegawai->id)
             ->where('status', 'approved')
             ->where(function ($query) {
@@ -65,10 +73,13 @@ class HitungPotonganCutiSakitAction
                         ->whereHas('cuti', fn ($q2) => $q2->where('kode', Cuti::KODE_SAKIT));
                 })->orWhere('jenis', 'sakit');
             })
-            ->where('tanggal_mulai', '<=', $selesai->toDateString())
-            ->where('tanggal_berakhir', '>=', $mulai->toDateString())
             ->orderBy('tanggal_mulai')
             ->get();
+
+        $pengajuan = $semuaEpisode->filter(
+            fn (Pengajuan $episode): bool => (string) $episode->tanggal_mulai <= $selesai->toDateString()
+                && (string) $episode->tanggal_berakhir >= $mulai->toDateString(),
+        )->values();
 
         $totalPersen = 0.0;
         $rincian = [];

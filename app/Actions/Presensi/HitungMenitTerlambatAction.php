@@ -15,6 +15,14 @@ use Illuminate\Support\Carbon;
 class HitungMenitTerlambatAction
 {
     /**
+     * Hasil per baris presensi yang sudah tersimpan. TUKIN memanggil action
+     * ini beberapa kali untuk baris yang sama (TL, batas pulang, penggantian).
+     *
+     * @var array<string, int>
+     */
+    private array $cache = [];
+
+    /**
      * Menit keterlambatan satu baris presensi. Nol berarti tidak terlambat
      * atau tidak bisa dihitung (bukan hadir, tanpa jam masuk, tanpa shift,
      * atau shift yang dikecualikan lewat config).
@@ -22,6 +30,32 @@ class HitungMenitTerlambatAction
      * @param  list<string>|null  $kodeDiabaikan  Default: ambil dari config/presensi.php
      */
     public function __invoke(Presensi $presensi, ?array $kodeDiabaikan = null): int
+    {
+        /*
+         * Hanya baris tersimpan dengan snapshot shift yang di-cache: kunci
+         * memuat nilai yang menentukan hasil, jadi perubahan jam tetap aman.
+         */
+        $kunci = $kodeDiabaikan === null && $presensi->exists && $presensi->shift_jam_masuk !== null
+            ? $presensi->id.'|'.$presensi->jam_masuk.'|'.$presensi->shift_jam_masuk
+            : null;
+
+        if ($kunci !== null && array_key_exists($kunci, $this->cache)) {
+            return $this->cache[$kunci];
+        }
+
+        $hasil = $this->hitung($presensi, $kodeDiabaikan);
+
+        if ($kunci !== null) {
+            $this->cache[$kunci] = $hasil;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  list<string>|null  $kodeDiabaikan
+     */
+    private function hitung(Presensi $presensi, ?array $kodeDiabaikan): int
     {
         if ($presensi->status !== 'hadir' || $presensi->jam_masuk === null) {
             return 0;

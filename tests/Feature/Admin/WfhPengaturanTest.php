@@ -62,7 +62,7 @@ it('shows the current WFH group on the configuration page', function () {
     $this->actingAs($admin)
         ->get(route('admin.konfigurasi.index'))
         ->assertOk()
-        ->assertSee('Rolling WFH kelompok A/B')
+        ->assertSee('Rolling WFH mingguan')
         ->assertSee('Simpan pengaturan WFH');
 });
 
@@ -78,4 +78,35 @@ it('saves the WFH day pattern per group', function () {
 
     expect(WfhHari::query()->where('kelompok', 'A')->pluck('hari')->all())
         ->toEqualCanonicalizing(['Senin', 'Kamis']);
+});
+
+it('saves event groups separately from the rolling list', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.wfh.update'), [
+            'wfh_aktif' => '1',
+            'wfh_grup' => 'A,B',
+            'wfh_grup_acara' => '23Des, 4Jan',
+            'wfh_minggu_acuan' => '2026-12-14',
+            'wfh_kelompok_acuan' => 'A',
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    expect(Pengaturan::nilai('wfh_grup'))->toBe('A,B')
+        ->and(Pengaturan::nilai('wfh_grup_acara'))->toBe('23DES,4JAN');
+});
+
+it('rejects an invalid event group list', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.wfh.update'), [
+            'wfh_grup' => 'A,B',
+            'wfh_grup_acara' => '23 Des',
+            'wfh_minggu_acuan' => '2026-12-14',
+            'wfh_kelompok_acuan' => 'A',
+        ])
+        ->assertSessionHasErrors('wfh_grup_acara');
 });

@@ -28,7 +28,7 @@ class StoreJadwalWfhRequest extends FormRequest
     {
         return [
             'tanggal' => ['required', 'date_format:Y-m-d'],
-            'kelompok' => ['required', 'string', Rule::in($this->tentukanShift->daftarGrup())],
+            'kelompok' => ['required', 'string', Rule::in($this->tentukanShift->semuaGrup())],
         ];
     }
 

@@ -304,3 +304,41 @@ it('keeps a pegawai in two groups on WFH every week', function () {
     expect($resolver($pegawai, CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta'))?->kode)->toBe('JWFH')
         ->and($resolver($pegawai, CarbonImmutable::parse('2026-12-16', 'Asia/Jakarta'))?->kode)->toBe('JWFH');
 });
+
+it('keeps event groups out of the weekly rotation', function () {
+    $shift = shiftRollingUntukUji();
+    aktifkanRollingWfhUji('2026-12-07', 'A', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $acara = Pegawai::factory()->withKelompokWfh('23DES')->create();
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($acara, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+
+    // Giliran tetap A -> B; kelompok acara tidak pernah dipilih rolling.
+    expect($resolver->daftarGrup())->toBe(['A', 'B'])
+        ->and($resolver->daftarGrupAcara())->toBe(['23DES'])
+        ->and($resolver->semuaGrup())->toBe(['A', 'B', '23DES'])
+        ->and($resolver->kelompokWfh(CarbonImmutable::parse('2026-12-14', 'Asia/Jakarta')))->toBe('B')
+        ->and($resolver($acara, CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta'))?->kode)->toBe('JK02');
+});
+
+it('applies a date schedule to an event group outside the rolling list', function () {
+    $shift = shiftRollingUntukUji();
+    Pengaturan::simpan('wfh_grup', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+    WfhJadwal::query()->create(['tanggal' => '2026-12-23', 'kelompok' => '23DES']);
+
+    $acara = Pegawai::factory()->withKelompokWfh('23DES')->create();
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    jadwalkanHariKerja($acara, $shift['JK01']);
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $rabu = CarbonImmutable::parse('2026-12-23', 'Asia/Jakarta');
+
+    expect($resolver($acara, $rabu)?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokA, $rabu)?->kode)->toBe('JK02');
+});
