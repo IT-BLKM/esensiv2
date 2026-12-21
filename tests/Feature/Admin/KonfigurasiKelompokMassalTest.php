@@ -79,7 +79,7 @@ it('clears the WFH group of many pegawai in one action', function () {
     $this->actingAs($admin)
         ->put(route('admin.konfigurasi.kelompok.update'), [
             'pegawai_ids' => [$pegawaiA->id],
-            'kelompok' => [],
+            'mode' => 'lepas',
         ])
         ->assertRedirect(route('admin.konfigurasi.index'));
 
@@ -158,7 +158,9 @@ it('shows the mass WFH grouping section on the konfigurasi page', function () {
         ->get(route('admin.konfigurasi.index'))
         ->assertOk()
         ->assertSee('Kelompok WFH pegawai')
-        ->assertSee('Pilih semua yang tampil');
+        ->assertSee('Pilih semua yang tampil')
+        ->assertSee('Tambah ke kelompok')
+        ->assertSee('Lepas semua kelompok');
 });
 
 it('assigns a pegawai to two WFH groups at once', function () {
@@ -201,4 +203,62 @@ it('shows groups that are still assigned but no longer listed', function () {
         ->assertSee('Kelompok B:')
         ->assertSee('tidak terdaftar')
         ->assertSee('data-filter-kelompok="B"', false);
+});
+
+it('adds a group without losing the existing ones', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'mode' => 'tambah',
+            'kelompok' => ['A'],
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'))
+        ->assertSessionHas('success');
+
+    // pegawaiA semula di B; A ditambahkan tanpa menghapus B.
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['A', 'B']);
+});
+
+it('does not duplicate a group that is already assigned', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'mode' => 'tambah',
+            'kelompok' => ['B'],
+        ])
+        ->assertRedirect(route('admin.konfigurasi.index'));
+
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['B']);
+});
+
+it('rejects replacing groups without a destination', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'mode' => 'ganti',
+            'kelompok' => [],
+        ])
+        ->assertSessionHasErrors('kelompok');
+
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['B']);
+});
+
+it('rejects an unknown assignment mode', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+
+    $this->actingAs($admin)
+        ->put(route('admin.konfigurasi.kelompok.update'), [
+            'pegawai_ids' => [$pegawaiA->id],
+            'mode' => 'hapus',
+            'kelompok' => ['A'],
+        ])
+        ->assertSessionHasErrors('mode');
+
+    expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['B']);
 });

@@ -209,9 +209,9 @@ class KonfigurasiJamKerjaController extends Controller
     }
 
     /**
-     * Penugasan kelompok WFH massal (#187): memindahkan banyak pegawai ke
-     * kelompok A/B atau mengosongkan kelompoknya dalam satu kali aksi,
-     * tanpa membuka halaman edit pegawai satu per satu.
+     * Penugasan kelompok WFH massal (#187): menambah, mengganti, atau
+     * melepas kelompok banyak pegawai dalam satu kali aksi, tanpa membuka
+     * halaman edit pegawai satu per satu.
      */
     public function updateKelompokMassal(
         UpdateKelompokWfhMassalRequest $request,
@@ -220,11 +220,18 @@ class KonfigurasiJamKerjaController extends Controller
         $this->authorize('update', KonfigurasiJamKerja::class);
 
         $data = $request->validated();
-        $jumlah = $tugaskan($data['pegawai_ids'], $data['kelompok']);
-        $label = $data['kelompok'] === [] ? 'melepas semua kelompoknya' : 'kelompok '.implode(' + ', $data['kelompok']);
+        $mode = (string) $data['mode'];
+        $kelompok = $data['kelompok'] ?? [];
+        $jumlah = $tugaskan($data['pegawai_ids'], $kelompok, $mode);
+
+        $pesan = match ($mode) {
+            TugaskanKelompokWfhMassalAction::MODE_TAMBAH => "{$jumlah} pegawai ditambahkan ke kelompok ".implode(' + ', $kelompok).'.',
+            TugaskanKelompokWfhMassalAction::MODE_LEPAS => "{$jumlah} pegawai dilepas dari semua kelompoknya.",
+            default => "{$jumlah} pegawai dipindahkan ke kelompok ".implode(' + ', $kelompok).'.',
+        };
 
         return redirect()->route('admin.konfigurasi.index')
-            ->with('success', "{$jumlah} pegawai berhasil dipindahkan ke {$label}.");
+            ->with('success', $pesan);
     }
 
     public function updatePola(
