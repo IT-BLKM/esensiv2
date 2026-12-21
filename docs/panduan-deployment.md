@@ -53,6 +53,7 @@ Isi `.env` produksi dengan nilai sebenarnya. Referensi lengkap tiap variabel ada
 | `PRESENSI_LAT`, `PRESENSI_LONG`, `PRESENSI_RADIUS` | koordinat & radius awal (meter); lokasi sebenarnya dikelola sebagai daftar di menu Konfigurasi |
 | `PRESENSI_ZONA_WAKTU=Asia/Jakarta` | dipakai scheduler cuti dan penilaian tanggal absen |
 | `PRESENSI_NAMA_KANTOR`, `PRESENSI_ALAMAT_KANTOR` | header laporan PDF/Excel |
+| `LOG_SIMPAN_HARI` | masa simpan log aktivitas (default `365`; `0` = selamanya) |
 
 > `.env` **tidak boleh di-commit** dan jangan menyalin `.env` lokal ke produksi.
 > Nilai lokasi kantor juga bisa diubah admin lewat menu **Konfigurasi**; nilai
@@ -137,11 +138,16 @@ langkah `down`/`up` boleh dilewat.
 
 ## 5. Cron scheduler (WAJIB)
 
-Aplikasi memakai satu scheduled task: **rollover tabungan cuti tahunan** setiap
-**1 Januari pukul 00:05 waktu kantor** (`Asia/Jakarta`). Command ini idempotent
-dan juga dipanggil lazily oleh `HitungSisaCutiAction` bila cron tidak jalan,
-tetapi **cron tetap wajib dipasang** agar rollover berjalan tepat waktu.
+Aplikasi memakai dua scheduled task:
 
+1. **Rollover tabungan cuti tahunan** setiap **1 Januari pukul 00:05 WIB**
+   (`Asia/Jakarta`). Command idempotent dan juga dipanggil lazily oleh
+   `HitungSisaCutiAction` bila cron tidak jalan.
+2. **Pembersihan log aktivitas** setiap hari pukul **00:30 WIB**
+   (`log:bersihkan`, default menyimpan 365 hari; atur lewat `LOG_SIMPAN_HARI`,
+   `0` = selamanya).
+
+**Cron tetap wajib dipasang** agar keduanya berjalan tepat waktu.
 Tambahkan ke `crontab -e` (sesuaikan path absolut dan user web server):
 
 ```cron
@@ -155,16 +161,18 @@ php artisan schedule:list
 ```
 
 Output yang diharapkan (jadwal disimpan dalam UTC; `17:05 31 Desember UTC`
-= `00:05 1 Januari Asia/Jakarta`):
+= `00:05 1 Januari Asia/Jakarta`, dan `17:30 UTC` = `00:30 WIB`):
 
 ```text
 5 17 31 12 * php artisan cuti:rollover-tahunan .. Next Due: ...
+30 17 * * * php artisan log:bersihkan .. Next Due: ...
 ```
 
-Uji manual tanpa menunggu tanggal 1 Januari:
+Uji manual tanpa menunggu jadwal:
 
 ```bash
 php artisan cuti:rollover-tahunan --tahun=2026
+php artisan log:bersihkan --hari=0   # hanya cek; 0 = tidak menghapus
 ```
 
 > `schedule:list` membaca cache locking. Pastikan MariaDB hidup dan
@@ -183,7 +191,8 @@ ls -l public/build/manifest.json public/storage
 ```
 
 - [ ] `migrate:status` → semua migrasi **Ran**
-- [ ] `schedule:list` → menampilkan `cuti:rollover-tahunan`
+- [ ] `schedule:list` → menampilkan `cuti:rollover-tahunan` dan `log:bersihkan`
+- [ ] `LOG_SIMPAN_HARI` sesuai kebijakan retensi (default 365; `0` = selamanya)
 - [ ] `GET /login` → HTTP 200, aset Vite termuat (tidak ada error manifest)
 - [ ] `public/storage` → symlink aktif
 - [ ] Log produksi tidak berisi password/token

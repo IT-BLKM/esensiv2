@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CatatAktivitas;
 use App\Http\Middleware\PastikanKoreksiPresensiTerbuka;
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
@@ -18,6 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'koreksi-presensi' => PastikanKoreksiPresensiTerbuka::class,
+        ]);
+
+        /*
+         * Jejak aktivitas semua pengguna. Dijalankan paling akhir di grup web
+         * supaya route dan sesi sudah tersedia saat log ditulis.
+         */
+        $middleware->web(append: [
+            CatatAktivitas::class,
         ]);
 
         // #18 belum tentu ter-merge; pakai route('login') bila sudah tersedia.

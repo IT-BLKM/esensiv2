@@ -39,3 +39,4 @@ alasannya.
 | [0022](0022-kelompok-acara-wfh.md) | Kelompok acara WFH terpisah dari kelompok rolling | Diterima |
 | [0023](0023-substitusi-wfh-jam-shift.md) | Substitusi WFH tidak boleh merusak jam shift pegawai | Diterima |
 | [0024](0024-mode-penugasan-kelompok-wfh.md) | Mode penugasan kelompok WFH eksplisit (tambah/ganti/lepas) | Diterima |
+| [0025](0025-log-aktivitas.md) | Log aktivitas pengguna terpusat | Diterima |

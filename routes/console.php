@@ -16,3 +16,11 @@ Artisan::command('inspire', function () {
 Schedule::command('cuti:rollover-tahunan')
     ->yearlyOn(1, 1, '00:05')
     ->timezone((string) config('presensi.zona_waktu', 'Asia/Jakarta'));
+
+/*
+ * Log aktivitas ditulis untuk setiap permintaan pengguna. Masa simpan
+ * diatur di config/log_aktivitas.php (default 365 hari; 0 = selamanya).
+ */
+Schedule::command('log:bersihkan')
+    ->dailyAt('00:30')
+    ->timezone((string) config('presensi.zona_waktu', 'Asia/Jakarta'));

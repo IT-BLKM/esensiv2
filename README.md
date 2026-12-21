@@ -54,6 +54,7 @@ pengajuan cuti/sakit/dl dengan aturan PNS, serta monitoring dan laporan kehadira
 | **Status pegawai** | Tandai pegawai aktif/nonaktif; pegawai nonaktif tidak bisa login, sesinya dicabut, dan dikecualikan dari rekap, TUKIN, serta seluruh laporan |
 | **Cuti & pengajuan** | Tahunan, Bersalin, Alasan Penting, Besar, Sakit (termasuk rawat inap), Izin + DL; kuota tahunan + tabungan 2 tahun; hari libur tidak mengurangi kuota; pegawai dapat membatalkan pengajuan pending; approval dalam transaksi |
 | **Monitoring** | Kehadiran harian, peta koordinat, rekap keterlambatan bulanan/tahunan |
+| **Log aktivitas** | Jejak semua aktivitas pengguna: waktu WIB, akun, perangkat, IP, status, dan data masukan tersaring; halaman khusus admin dengan filter dan retensi otomatis |
 | **Laporan** | Laporan bulanan per pegawai/semua pegawai, TL/PSW per hari, penanda `H!` untuk TL yang diganti, ekspor **PDF/Excel A4 portrait** dengan header Kemenkes |
 | **TUKIN** | Rekap & rincian potongan tunjangan kinerja, nominal opsional per jabatan, kunci periode payroll, koreksi ber-audit, slip/berita acara PDF, rekap per departemen + tren 12 bulan, halaman TUKIN pegawai, aturan TL/PSW dapat diedit admin |
 | **Keamanan** | Otorisasi per role, anti-IDOR, throttle login, foto absen tersimpan privat, periode payroll terkunci, tanpa SQL string concat |
@@ -149,6 +150,7 @@ isi nilai produksi yang sebenarnya lewat menu Konfigurasi atau `.env`.
 | `php artisan ketua:aktifkan <email>` | Jadikan akun pegawai sebagai ketua penyetuju pengajuan |
 | `php artisan pegawai:set-password-default` | Reset password awal seluruh akun pegawai — **jangan dijalankan di production** setelah pegawai mengganti password |
 | `php artisan cuti:rollover-tahunan` | Rollover tabungan cuti tahunan (idempotent) |
+| `php artisan log:bersihkan` | Hapus log aktivitas yang melewati masa simpan (default 365 hari; `--hari=0` hanya cek) |
 | `php artisan presensi:import-lama` | Impor data lama presensigps, mis. `--since=2026-01-01`; pakai `--dry-run` dulu dan `--skip-jadwal` bila jadwal database sudah final (lihat [runbook ETL](docs/etl-runbook.md)) |
 | `php artisan schedule:list` | Lihat task terjadwal (produksi menjalankan `schedule:run` tiap menit lewat cron) |
 | `php artisan serve` | Server development |

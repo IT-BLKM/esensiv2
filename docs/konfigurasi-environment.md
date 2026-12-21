@@ -99,7 +99,18 @@ sebelum produksi.
 
 ---
 
-## 6. Frontend (Vite)
+## 6. Log aktivitas
+
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `LOG_SIMPAN_HARI` | `365` | Lama log aktivitas disimpan (hari); `0` = selamanya. Pembersihan dijadwalkan harian 00:30 WIB lewat `log:bersihkan` |
+
+Log mencatat akun, waktu (WIB di tampilan), perangkat, IP, dan aksi pengguna.
+Password, token, dan isi berkas tidak pernah disimpan.
+
+---
+
+## 7. Frontend (Vite)
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -107,7 +118,7 @@ sebelum produksi.
 
 ---
 
-## 7. Checklist konfigurasi produksi
+## 8. Checklist konfigurasi produksi
 
 ```dotenv
 APP_ENV=production
@@ -127,6 +138,9 @@ PRESENSI_LAT=...
 PRESENSI_LONG=...
 PRESENSI_RADIUS=...
 PRESENSI_ZONA_WAKTU=Asia/Jakarta
+
+# Masa simpan log aktivitas (hari); 0 = selamanya.
+LOG_SIMPAN_HARI=365
 ```
 
 Setelah mengubah `.env` di server: `php artisan config:clear` (atau

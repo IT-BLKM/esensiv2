@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\JamKerjaController;
 use App\Http\Controllers\Admin\KonfigurasiJamKerjaController;
 use App\Http\Controllers\Admin\LaporanController as LaporanAdminController;
 use App\Http\Controllers\Admin\LaporanExportController;
+use App\Http\Controllers\Admin\LogAktivitasController;
 use App\Http\Controllers\Admin\MonitoringController;
 use App\Http\Controllers\Admin\PegawaiController;
 use App\Http\Controllers\Admin\PegawaiPasswordController;
@@ -154,6 +155,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/saldo-cuti/{pegawai}/edit', [SaldoCutiController::class, 'edit'])->name('saldo-cuti.edit');
         Route::put('/saldo-cuti/{pegawai}', [SaldoCutiController::class, 'update'])->name('saldo-cuti.update');
         Route::get('/monitoring', MonitoringController::class)->name('monitoring.index');
+
+        /*
+         * Jejak audit aktivitas pengguna. Hanya admin, dan sengaja read-only:
+         * log tidak boleh diubah atau dihapus dari antarmuka. Pembersihan
+         * lama dilakukan perintah terjadwal `log:bersihkan`.
+         */
+        Route::get('/log', [LogAktivitasController::class, 'index'])->name('log.index');
+        Route::get('/log/{log}', [LogAktivitasController::class, 'show'])->name('log.show');
 
         /*
          * Panel pengajuan (issue #39): bagian admin — buat pengajuan atas

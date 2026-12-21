@@ -121,6 +121,7 @@ npm run build
 ```
 
 - [ ] Semua test, Pint, PHPStan, dan build hijau
+- [ ] `php artisan schedule:list` menampilkan `cuti:rollover-tahunan` dan `log:bersihkan`
 - [ ] Backup terbaru tersimpan di luar server aplikasi
 - [ ] Log produksi tidak memuat password, token, atau hash
 - [ ] `APP_DEBUG=false` dan halaman error produksi tidak menampilkan stack trace

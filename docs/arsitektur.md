@@ -30,7 +30,8 @@
 HTTP request
    │
    ▼
-routes/web.php ──► middleware (auth, role:admin|pegawai|ketua, throttle:login)
+routes/web.php ──► middleware web (sesi, CSRF, CatatAktivitas)
+   │               ──► route middleware (auth, role:admin|pegawai|ketua, throttle:login)
    │
    ▼
 Controller (tipis) ──► FormRequest (validasi bentuk)
@@ -52,7 +53,7 @@ Blade view / JSON / PDF / Excel
 | `app/Services/` | Kode lintas fitur yang bukan domain | `Etl/DumpReader`, `Hashing/LegacyAwareHasher` |
 | `app/Http/Controllers/` | Controller tipis | `Admin/TukinController` |
 | `app/Http/Requests/` | Semua validasi input | `StorePengajuanRequest` |
-| `app/Http/Middleware/` | Middleware role | `RoleMiddleware` |
+| `app/Http/Middleware/` | Middleware lintas permintaan | `RoleMiddleware`, `CatatAktivitas` |
 | `app/Policies/` | Otorisasi per model/subjek | `PengajuanPolicy` |
 | `app/Models/` | Eloquent + aturan yang menempel di data | `TukinPeriode::kunci()` |
 | `resources/views/` | Blade per area (`admin/`, `pegawai/`, komponen `x-`) | `admin/tukin-pdf-pegawai.blade.php` |
@@ -67,6 +68,20 @@ Blade view / JSON / PDF / Excel
   meta iOS) untuk semua layout.
 - Service worker hanya meng-cache **aset publik** (`/build/`, `/images/`, ikon) dan
   `offline.html`. **Halaman ter-auth, foto presensi, dan lampiran tidak pernah di-cache.**
+
+### 2.2 Log aktivitas
+
+`CatatAktivitas` (grup middleware `web`) menulis satu baris `log_aktivitas` untuk
+setiap permintaan pengguna yang login, ditambah percobaan login (berhasil/gagal)
+dan logout. Baris menyimpan akun (FK + snapshot nama/role), modul/aksi/deskripsi,
+metode/rute/URL, IP, perangkat/OS/peramban dari user-agent, status HTTP, dan data
+masukan yang sudah dibersihkan `MasukanAmanAction`. Timestamp disimpan UTC lalu
+ditampilkan dalam WIB.
+
+Halaman **Log** (`admin.log.*`) hanya untuk admin dan read-only, dengan filter
+modul/aksi/akun/perangkat/teks/tanggal. Retensi dikelola `log:bersihkan`
+(harian 00:30 WIB; default 365 hari lewat `LOG_SIMPAN_HARI`, `0` = selamanya).
+Keputusan lengkap ada di [ADR-0025](adr/0025-log-aktivitas.md).
 
 ---
 
@@ -311,6 +326,8 @@ Detail kolom dan index: [`database-design.md`](database-design.md).
 8. Semua mutasi yang menyentuh lebih dari satu tabel dibungkus transaksi.
 9. Pegawai nonaktif (`pegawai.aktif = false`) tidak ikut rekap/laporan; query
    laporan wajib memakai scope `Pegawai::aktif()`.
+10. Jangan menulis password, token, atau isi berkas ke log; data masukan yang
+    dicatat wajib lewat `MasukanAmanAction`.
 
 ---
 
@@ -343,6 +360,7 @@ Contoh menambah "izin keluar kantor":
 | Alur presensi | `app/Actions/Presensi/StorePresensiAction.php` |
 | WFH | `app/Actions/Wfh/` |
 | Impor data lama | `docs/etl-runbook.md`, `app/Actions/Etl/` |
+| Log aktivitas | `app/Http/Middleware/CatatAktivitas.php`, `app/Actions/Log/`, `docs/adr/0025-log-aktivitas.md` |
 | Deployment & cron | `docs/panduan-deployment.md` |
 | Gaya kode & pola CRUD | `CONTRIBUTING.md` |
 | Konvensi UI | `docs/konvensi-ui.md` |

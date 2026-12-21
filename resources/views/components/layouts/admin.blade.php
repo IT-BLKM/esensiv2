@@ -27,6 +27,7 @@
         ['label' => 'Nominal TUKIN', 'icon' => 'tukin', 'route' => 'admin.tukin-nominal.index', 'pola' => 'admin.tukin-nominal.*'],
         ['label' => 'Aturan TUKIN', 'icon' => 'konfigurasi', 'route' => 'admin.tunjangan.index', 'pola' => 'admin.tunjangan.*'],
         ['label' => 'Konfigurasi', 'icon' => 'konfigurasi', 'route' => 'admin.konfigurasi.index', 'pola' => 'admin.konfigurasi.*'],
+        ['label' => 'Log', 'icon' => 'histori', 'route' => 'admin.log.index', 'pola' => 'admin.log.*'],
     ];
 
     /*
