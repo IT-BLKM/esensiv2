@@ -609,7 +609,10 @@
                         <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
                         <div class="mt-1 flex flex-wrap gap-2">
                             @foreach ($wfh['semua_grup'] as $kelompok)
-                                <label class="cursor-pointer">
+                                {{-- `relative` wajib: input sr-only harus diposisikan terhadap label,
+                                     bukan viewport, agar fokus tidak menggulir jendela desktop yang
+                                     overflow-hidden (halaman bisa tampak putih kosong). --}}
+                                <label class="relative cursor-pointer">
                                     <input
                                         type="checkbox"
                                         name="kelompok[]"

@@ -443,7 +443,7 @@ it('keeps the friday closing time when wfh on a friday', function () {
 it('does not extend a custom shift when wfh', function () {
     shiftRollingUntukUji();
     $siang = JamKerja::factory()->create([
-        'kode' => 'SIANG',
+        'kode' => 'SIAN',
         'nama' => 'Shift Siang',
         'awal_masuk' => '08:00:00',
         'jam_masuk' => '08:30:00',
