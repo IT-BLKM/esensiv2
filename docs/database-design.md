@@ -1,7 +1,7 @@
 # Rancangan Database Final — presensigps (rewrite: esensiv2)
 
 > Sumber kebenaran untuk pembuatan migration. Disahkan setelah review desain (2026).
-> **Diperbarui 6 Des 2026** setelah WFH bergilir, role ketua, cuti sakit/izin, penangguhan, dan persiapan impor data lama.
+> **Diperbarui 21 Des 2026** setelah log aktivitas pengguna, WFH bergilir, role ketua, cuti sakit/izin, penangguhan, dan persiapan impor data lama.
 > Database: MariaDB/MySQL · Laravel 13 · PHP 8.5.
 
 ## Perubahan dari rancangan awal
@@ -26,6 +26,7 @@
 | 16 | `jam_kerja` + **`wfh`**; `pengaturan` + kunci WFH (#160/#169) | Shift WFH boleh absen di luar radius; rolling mingguan diatur admin |
 | 17 | `pengajuan` + **`rawat_inap`** (#171/#173) & **`id_pengajuan_induk`** (#174) | Penanda rawat inap; jejak potongan C01 akibat C03 melebihi batas |
 | 18 | `saldo_cuti.ditangguhkan`, `pengajuan.ditangguhkan_pada/alasan_tangguh`, status **`ditangguhkan`** (#176); `user.role` + **`ketua`** (#177) | Penangguhan cuti tahunan dibawa penuh; ketua berhak memutus pengajuan |
+| 19 | Tabel **`log_aktivitas`** | Jejak audit semua aktivitas pengguna: akun, waktu, perangkat, IP, status, dan data masukan tersaring |
 
 ---
 
@@ -254,6 +255,29 @@ admin_id         → user.id
 id_pegawai       → pegawai.id
 created_at       timestamp
 
+log_aktivitas (jejak semua aktivitas pengguna; dibersihkan berkala)
+-----
+id               primary key
+id_user          → user.id nullable (null on delete)
+nama_akun        varchar(255) nullable     -- snapshot saat aktivitas
+role_akun        varchar(20) nullable
+modul            varchar(50)
+aksi             varchar(30)
+deskripsi        varchar(255) nullable
+metode           varchar(10)
+rute             varchar(255) nullable
+url              varchar(2048)
+ip               varchar(45) nullable
+user_agent       text nullable
+perangkat        varchar(20) nullable      -- Desktop/Ponsel/Tablet/Bot
+sistem_operasi   varchar(50) nullable
+peramban         varchar(50) nullable
+status_http      smallint unsigned nullable
+properti         json nullable             -- masukan tersaring
+created_at       timestamp
+index            (created_at, id), (id_user, created_at),
+                 (modul, created_at), (aksi, created_at)
+
 tukin_nominal (nominal dasar per jabatan; OPSIONAL)
 -----
 id               primary key
@@ -343,3 +367,4 @@ konfigurasi_lokasi → tabel `pengaturan` → fallback config/presensi.php ← .
 19. **WFH bergilir:** `jam_kerja.wfh` menandai shift yang boleh absen di luar radius kantor. Daftar kelompok rolling ada di `pengaturan.wfh_grup` (urutan = urutan giliran; bebas, bukan hanya A/B); kelompok acara/khusus yang tidak ikut giliran (mis. `23DES`, `4JAN`) ada di `pengaturan.wfh_grup_acara`, sehingga kegiatan satu hari tidak menggeser rotasi. Keanggotaan pegawai disimpan ber-tanggal di `pegawai_wfh_kelompok` (satu pegawai boleh lebih dari dua kelompok); pola hari per kelompok di `wfh_hari` (tanpa baris = semua hari kerja). Bila `pengaturan.wfh_aktif = 1` dan `wfh_minggu_acuan` terisi, kelompok bergiliran mingguan memakai shift `JWFH` pada hari yang masuk polanya; pada hari pola itu kelompok lain memakai `JK02` (kantor), sedangkan hari di luar pola memakai jadwal normal pegawai. Shift yang diabaikan (mis. `JK03` akhir pekan) tidak ditimpa; shift pengganti juga hanya dipakai bila kompatibel (shift terjadwal bukan lintas hari, jam buka tidak lebih lambat, jam pulang tidak lebih awal), dan keputusan WFH tetap dipakai untuk validasi radius. `wfh_kelompok_acuan` menentukan kelompok WFH pada minggu acuan. Untuk kegiatan satu hari (mis. WFH 23 Des atau 4 Jan), `wfh_jadwal` menyimpan tanggal + kelompok dan **didahulukan** dari rolling: kelompok tercantum memakai `JWFH`, pegawai lain tetap memakai shift terjadwalnya, tanpa perlu rolling aktif. Semua pemakai jadwal (presensi, rekap, TUKIN) wajib lewat `TentukanShiftEfektifAction` agar konsisten. Konfigurasi rolling yang berlaku disimpan di `wfh_konfigurasi_histori`, sehingga perubahan pengaturan hari ini tidak mengubah laporan lampau.
 20. **Cuti sakit & izin (#171–#173):** C05 (Cuti Sakit) dan C06 (Izin) adalah master `cuti` yang dipakai pengajuan berjenis `cuti` dengan `id_cuti` C05/C06. `rawat_inap` hanya bermakna untuk C05. Jenis `sakit` (tanpa `id_cuti`) tetap ada untuk pengajuan sakit yang tidak memilih master cuti. Potongan TUKIN cuti sakit mengikuti aturan persentase per hari setelah batas yang berlaku.
 21. **Pegawai nonaktif:** `pegawai.aktif = false` menandai pegawai yang sudah tidak bertugas. Seluruh riwayat (presensi, pengajuan, saldo) tetap tersimpan dan data master tetap menampilkannya dengan penanda, tetapi query rekap/laporan (kehadiran, TUKIN, tren, monitoring, pilihan pegawai di halaman laporan/TUKIN) memakai scope `aktif()` sehingga tidak ikut dihitung.
+22. **Log aktivitas:** middleware `CatatAktivitas` mencatat setiap permintaan web pengguna terautentikasi (termasuk percobaan login, login gagal, dan logout) ke `log_aktivitas`. Waktu disimpan UTC mengikuti ADR-0010 dan ditampilkan WIB; akun disimpan sebagai FK plus snapshot nama/role; perangkat/OS/peramban dideteksi dari user-agent. Data masukan dibersihkan `MasukanAmanAction`: password/token/secret disamarkan, berkas hanya metadata, base64/data URI dibuang, string panjang dipotong. Halaman **Log** hanya untuk admin (`LogAktivitasPolicy`) dan read-only. Masa simpan default 365 hari (`LOG_SIMPAN_HARI`; `0` = selamanya) dibersihkan perintah `log:bersihkan` yang dijadwalkan harian 00:30 WIB.
