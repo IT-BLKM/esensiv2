@@ -125,7 +125,9 @@ class TentukanShiftEfektifAction
             return $shiftTerjadwal;
         }
 
-        return $pengganti;
+        return $putusan['wfh']
+            ? $this->selaraskanJamPulang($pengganti, $shiftTerjadwal)
+            : $pengganti;
     }
 
     /**
@@ -446,6 +448,26 @@ class TentukanShiftEfektifAction
 
         return $pengganti->awal_masuk <= $terjadwal->awal_masuk
             && $pengganti->jam_pulang >= $terjadwal->jam_pulang;
+    }
+
+    /**
+     * Shift WFH tetap memakai identitas JWFH, tetapi jam pulangnya mengikuti
+     * shift yang terjadwal hari itu (16:00 Senin-Kamis, 16:30 Jumat). Master
+     * JWFH hanya punya satu jam pulang, sehingga tanpa penyesuaian ini pegawai
+     * WFH di hari kerja biasa dinilai pulang cepat atau terkunci menunggu 16:30.
+     */
+    private function selaraskanJamPulang(JamKerja $wfh, JamKerja $terjadwal): JamKerja
+    {
+        $jamPulang = $terjadwal->jam_pulang;
+
+        if (! is_string($jamPulang) || $wfh->jam_pulang === $jamPulang) {
+            return $wfh;
+        }
+
+        $selaras = clone $wfh;
+        $selaras->jam_pulang = $jamPulang;
+
+        return $selaras;
     }
 
     /**

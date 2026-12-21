@@ -13,6 +13,7 @@ export default defineConfig({
                 'resources/js/presensi.js',
                 'resources/js/pengajuan.js',
                 'resources/js/monitoring.js',
+                'resources/js/konfigurasi.js',
             ],
             refresh: true,
             fonts: [

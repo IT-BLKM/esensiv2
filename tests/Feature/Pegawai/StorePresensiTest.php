@@ -842,3 +842,59 @@ it('records checkout after midnight for a wfh night shift', function () {
 
     expect(Presensi::query()->sole()->jam_keluar)->toBe('06:05:00');
 });
+
+it('lets a wfh employee check out at the weekday closing time', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $jk01 = shiftStorePresensi();
+    JamKerja::factory()->create([
+        'kode' => 'JWFH',
+        'nama' => 'Work From Home',
+        'awal_masuk' => '07:00:00',
+        'jam_masuk' => '07:30:00',
+        'akhir_masuk' => '09:30:00',
+        'jam_pulang' => '16:30:00',
+        'wfh' => true,
+    ]);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    jadwalkanStorePresensi($pegawai, $jk01);
+    WfhHari::query()->create(['kelompok' => 'A', 'hari' => 'Rabu']);
+    aturRollingWfhStore();
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    // Rabu 16:05: jam pulang WFH mengikuti JK01 (16:00), bukan JWFH (16:30).
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:05:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk();
+});
+
+it('keeps the closing time recorded at check-in when the master shift changes', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $jk01 = shiftStorePresensi();
+    $jwfH = JamKerja::factory()->create([
+        'kode' => 'JWFH',
+        'nama' => 'Work From Home',
+        'awal_masuk' => '07:00:00',
+        'jam_masuk' => '07:30:00',
+        'akhir_masuk' => '09:30:00',
+        'jam_pulang' => '16:30:00',
+        'wfh' => true,
+    ]);
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    jadwalkanStorePresensi($pegawai, $jk01);
+    WfhHari::query()->create(['kelompok' => 'A', 'hari' => 'Rabu']);
+    aturRollingWfhStore();
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    // Master JWFH diubah setelah pegawai absen masuk: jam yang tercatat
+    // (16:00 dari JK01) tetap dipakai, pegawai tidak terkunci sampai 17:00.
+    $jwfH->update(['jam_pulang' => '17:00:00']);
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:05:00', 'Asia/Jakarta'));
+
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk();
+});

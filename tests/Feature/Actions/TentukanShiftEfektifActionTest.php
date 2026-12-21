@@ -408,3 +408,80 @@ it('does not force the office shift onto an overnight shift of another group', f
     expect($resolver($pegawai, $rabu)?->kode)->toBe('JMLM')
         ->and($resolver->wfhPada($pegawai, $rabu))->toBeFalse();
 });
+
+it('uses the weekday closing time when wfh on a wednesday', function () {
+    $shift = shiftRollingUntukUji();
+    WfhJadwal::query()->create(['tanggal' => '2026-12-23', 'kelompok' => 'A']);
+
+    $kelompokA = Pegawai::factory()->withKelompokWfh('A')->create();
+    $kelompokB = Pegawai::factory()->withKelompokWfh('B')->create();
+    jadwalkanHariKerja($kelompokA, $shift['JK01']);
+    jadwalkanHariKerja($kelompokB, $shift['JK01']);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $rabu = CarbonImmutable::parse('2026-12-23', 'Asia/Jakarta');
+
+    expect($resolver($kelompokA, $rabu)?->kode)->toBe('JWFH')
+        ->and($resolver($kelompokA, $rabu)?->jam_pulang)->toBe('16:00:00')
+        ->and($resolver($kelompokB, $rabu)?->kode)->toBe('JK01')
+        ->and($resolver($kelompokB, $rabu)?->jam_pulang)->toBe('16:00:00');
+});
+
+it('keeps the friday closing time when wfh on a friday', function () {
+    $shift = shiftRollingUntukUji();
+    WfhJadwal::query()->create(['tanggal' => '2026-12-25', 'kelompok' => 'A']);
+
+    $pegawai = Pegawai::factory()->withKelompokWfh('A')->create();
+    jadwalkanHariKerja($pegawai, $shift['JK02'], ['Jumat']);
+
+    $hasil = app(TentukanShiftEfektifAction::class)($pegawai, CarbonImmutable::parse('2026-12-25', 'Asia/Jakarta'));
+
+    expect($hasil?->kode)->toBe('JWFH')
+        ->and($hasil?->jam_pulang)->toBe('16:30:00');
+});
+
+it('does not extend a custom shift when wfh', function () {
+    shiftRollingUntukUji();
+    $siang = JamKerja::factory()->create([
+        'kode' => 'SIAN',
+        'nama' => 'Shift Siang',
+        'awal_masuk' => '08:00:00',
+        'jam_masuk' => '08:30:00',
+        'akhir_masuk' => '10:00:00',
+        'jam_pulang' => '14:00:00',
+    ]);
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $pegawai = Pegawai::factory()->withKelompokWfh('A')->create();
+    jadwalkanHariKerja($pegawai, $siang);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $rabu = CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta');
+
+    expect($resolver($pegawai, $rabu)?->kode)->toBe('JWFH')
+        ->and($resolver($pegawai, $rabu)?->jam_pulang)->toBe('14:00:00');
+});
+
+it('keeps a shift that ends later than the wfh shift', function () {
+    shiftRollingUntukUji();
+    $sore = JamKerja::factory()->create([
+        'kode' => 'SORE',
+        'nama' => 'Shift Sore',
+        'awal_masuk' => '08:00:00',
+        'jam_masuk' => '08:30:00',
+        'akhir_masuk' => '10:00:00',
+        'jam_pulang' => '17:00:00',
+    ]);
+    aktifkanRollingWfhUji('2026-12-07', 'A');
+
+    $pegawai = Pegawai::factory()->withKelompokWfh('A')->create();
+    jadwalkanHariKerja($pegawai, $sore);
+
+    $resolver = app(TentukanShiftEfektifAction::class);
+    $rabu = CarbonImmutable::parse('2026-12-09', 'Asia/Jakarta');
+
+    // JWFH pulang 16:30 lebih awal dari shift pegawai, jadi shift asli dipakai.
+    expect($resolver($pegawai, $rabu)?->kode)->toBe('SORE')
+        ->and($resolver($pegawai, $rabu)?->jam_pulang)->toBe('17:00:00')
+        ->and($resolver->wfhPada($pegawai, $rabu))->toBeTrue();
+});

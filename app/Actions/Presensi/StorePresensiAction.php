@@ -200,10 +200,14 @@ class StorePresensiAction
                 /*
                  * Pulang lebih awal boleh dicatat setelah pegawai menyetujui
                  * konfirmasi di halaman presensi. Flag ini mencegah checkout
-                 * tidak sengaja lewat API tanpa konfirmasi.
+                 * tidak sengaja lewat API tanpa konfirmasi. Jam pulang diambil
+                 * dari snapshot saat masuk agar perubahan master shift tidak
+                 * mengunci pegawai yang sudah absen dengan jam berbeda.
                  */
-                if ($sekarang->format('H:i:s') < $shift->jam_pulang && ! $konfirmasiPulangCepat) {
-                    throw PresensiException::sebelumJamPulang($shift->jam_pulang);
+                $jamPulang = $presensi->shift_jam_pulang ?? $shift->jam_pulang;
+
+                if ($sekarang->format('H:i:s') < $jamPulang && ! $konfirmasiPulangCepat) {
+                    throw PresensiException::sebelumJamPulang($jamPulang);
                 }
 
                 $pathFoto = $this->simpanFoto($pegawai, 'keluar', $sekarang, $isiFoto, $ekstensiFoto);

@@ -32,6 +32,11 @@ Akibatnya shift yang jamnya berbeda dari shift siang ikut tertimpa:
    `JK02` tersedia; halaman Konfigurasi memberi peringatan bila belum lengkap.
 4. Halaman presensi menawarkan absen pulang untuk baris kemarin yang masih
    terbuka pada shift lintas hari, bukan absen masuk lagi.
+5. Jam pulang shift WFH mengikuti shift yang terjadwal hari itu (16:00
+   Senin-Kamis, 16:30 Jumat), bukan jam pulang master `JWFH` yang hanya satu
+   nilai. Saat absen pulang, gerbang jam pulang memakai snapshot
+   `shift_jam_pulang` dari baris presensi agar perubahan master shift tidak
+   mengunci pegawai yang sudah absen masuk.
 
 ## Konsekuensi
 
