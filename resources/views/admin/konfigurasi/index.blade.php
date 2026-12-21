@@ -494,7 +494,7 @@
 
         <x-card
             title="Kelompok WFH pegawai"
-            subtitle="Cari pegawai, pilih tujuannya, lalu terapkan sekaligus. Tanpa tujuan terpilih = semua kelompoknya dilepas."
+            subtitle="Pilih pegawai, tentukan tindakan, lalu kelompok tujuan. Mode Tambah mempertahankan kelompok lama."
         >
             <form method="POST" action="{{ route('admin.konfigurasi.kelompok.update') }}" class="flex flex-col gap-4" data-form-kelompok>
                 @csrf
@@ -604,8 +604,37 @@
                     </p>
                 </div>
 
+                <fieldset>
+                    <legend class="block text-sm font-medium text-gray-700">Tindakan</legend>
+                    <div class="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        @foreach ([
+                            ['nilai' => \App\Actions\Wfh\TugaskanKelompokWfhMassalAction::MODE_TAMBAH, 'label' => 'Tambah ke kelompok', 'keterangan' => 'Kelompok lama tetap dipertahankan.'],
+                            ['nilai' => \App\Actions\Wfh\TugaskanKelompokWfhMassalAction::MODE_GANTI, 'label' => 'Ganti kelompok', 'keterangan' => 'Kelompok lama diganti dengan pilihan di bawah.'],
+                            ['nilai' => \App\Actions\Wfh\TugaskanKelompokWfhMassalAction::MODE_LEPAS, 'label' => 'Lepas semua kelompok', 'keterangan' => 'Semua kelompok pegawai terpilih dilepas.'],
+                        ] as $mode)
+                            <label class="flex cursor-pointer items-start gap-2 rounded-md border border-gray-200 bg-white p-3 text-sm hover:bg-gray-50">
+                                <input
+                                    type="radio"
+                                    name="mode"
+                                    value="{{ $mode['nilai'] }}"
+                                    data-mode-penugasan
+                                    @checked(old('mode', \App\Actions\Wfh\TugaskanKelompokWfhMassalAction::MODE_TAMBAH) === $mode['nilai'])
+                                    class="mt-0.5 h-4 w-4 border-gray-300 text-brand-600 focus:ring-brand-600"
+                                >
+                                <span>
+                                    <span class="block font-medium text-gray-900">{{ $mode['label'] }}</span>
+                                    <span class="mt-0.5 block text-xs text-gray-500">{{ $mode['keterangan'] }}</span>
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('mode')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </fieldset>
+
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <fieldset class="flex-1">
+                    <fieldset class="flex-1" data-tujuan-kelompok>
                         <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
                         <div class="mt-1 flex flex-wrap gap-2">
                             @foreach ($wfh['semua_grup'] as $kelompok)
@@ -626,7 +655,7 @@
                                 </label>
                             @endforeach
                         </div>
-                        <p class="mt-1 text-xs text-gray-500">Tidak memilih apa pun = lepas semua kelompok pegawai terpilih.</p>
+                        <p class="mt-1 text-xs text-gray-500">Dipakai pada mode Tambah/Ganti. Mode Lepas mengabaikan pilihan ini.</p>
                     </fieldset>
                     <x-button type="submit" size="sm" data-terapkan>Terapkan</x-button>
                 </div>

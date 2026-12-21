@@ -3,14 +3,14 @@
 namespace App\Http\Requests;
 
 use App\Actions\Wfh\TentukanShiftEfektifAction;
+use App\Actions\Wfh\TugaskanKelompokWfhMassalAction;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * Permintaan penugasan kelompok WFH massal dari halaman Konfigurasi (#187).
- * Dipakai admin untuk memindahkan banyak pegawai ke kelompok A/B atau
- * mengosongkan kelompoknya dalam satu kali aksi.
+ * Mode menentukan apakah kelompok lama ditambah, diganti, atau dilepas.
  */
 class UpdateKelompokWfhMassalRequest extends FormRequest
 {
@@ -24,12 +24,15 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
 
     /**
      * Middleware ConvertEmptyStringsToNull mengubah pilihan "Kosongkan kelompok"
-     * ('') menjadi null sebelum validasi; kembalikan ke '' supaya aturan `in`
-     * dan tipe string di action tetap konsisten.
+     * ('') menjadi null sebelum validasi; kembalikan ke array supaya aturan `in`
+     * dan tipe array di action tetap konsisten.
      */
     protected function prepareForValidation(): void
     {
-        $this->merge(['kelompok' => (array) $this->input('kelompok', [])]);
+        $this->merge([
+            'kelompok' => (array) $this->input('kelompok', []),
+            'mode' => $this->input('mode', TugaskanKelompokWfhMassalAction::MODE_GANTI),
+        ]);
     }
 
     /**
@@ -37,10 +40,16 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
      */
     public function rules(): array
     {
+        $mode = (string) $this->input('mode');
+
         return [
             'pegawai_ids' => ['required', 'array', 'min:1'],
             'pegawai_ids.*' => ['integer', 'exists:pegawai,id'],
-            'kelompok' => ['present', 'array'],
+            'mode' => ['required', Rule::in(TugaskanKelompokWfhMassalAction::mode())],
+            'kelompok' => [
+                'array',
+                Rule::requiredIf($mode !== TugaskanKelompokWfhMassalAction::MODE_LEPAS),
+            ],
             'kelompok.*' => ['string', Rule::in(app(TentukanShiftEfektifAction::class)->semuaGrup())],
         ];
     }
@@ -54,7 +63,9 @@ class UpdateKelompokWfhMassalRequest extends FormRequest
             'pegawai_ids.required' => 'Pilih minimal satu pegawai yang akan dikelompokkan.',
             'pegawai_ids.min' => 'Pilih minimal satu pegawai yang akan dikelompokkan.',
             'pegawai_ids.*.exists' => 'Ada pegawai yang tidak ditemukan di daftar.',
-            'kelompok.present' => 'Tujuan kelompok wajib dipilih.',
+            'mode.required' => 'Tindakan penugasan wajib dipilih.',
+            'mode.in' => 'Tindakan penugasan tidak dikenal.',
+            'kelompok.required' => 'Pilih minimal satu kelompok tujuan, atau gunakan tindakan "Lepas semua kelompok".',
             'kelompok.*.in' => 'Ada kelompok tujuan yang tidak dikenal.',
         ];
     }

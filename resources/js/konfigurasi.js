@@ -183,12 +183,18 @@ function inisialisasiPenugasanKelompok(form) {
     const jumlahDipilih = form.querySelector('[data-jumlah-dipilih]');
     const catatanKosong = form.querySelector('[data-pegawai-kosong]');
     const tombolTerapkan = form.querySelector('[data-terapkan]');
+    const modeInputs = Array.from(form.querySelectorAll('[data-mode-penugasan]'));
+    const tujuanKelompok = form.querySelector('[data-tujuan-kelompok]');
 
     if (barisPegawai.length === 0) {
         return;
     }
 
     const state = { cari: '', filter: 'semua' };
+
+    function modeAktif() {
+        return form.querySelector('[data-mode-penugasan]:checked')?.value ?? 'ganti';
+    }
 
     function kelompokBaris(baris) {
         return (baris.dataset.kelompok || '').split('|').filter((kode) => kode !== '');
@@ -208,14 +214,33 @@ function inisialisasiPenugasanKelompok(form) {
     function perbaruiJumlahDipilih() {
         const dipilih = form.querySelectorAll('input[name="pegawai_ids[]"]:checked').length;
         const tujuan = form.querySelectorAll('input[name="kelompok[]"]:checked').length;
+        const mode = modeAktif();
 
         if (jumlahDipilih) {
             jumlahDipilih.textContent = `${dipilih} pegawai dipilih`;
         }
 
         if (tombolTerapkan) {
-            tombolTerapkan.textContent = dipilih > 0 && tujuan === 0 ? 'Lepaskan kelompok' : 'Terapkan';
+            let label = 'Terapkan';
+
+            if (dipilih > 0) {
+                label = mode === 'lepas' ? 'Lepaskan kelompok' : mode === 'tambah' ? 'Tambahkan' : 'Ganti kelompok';
+            }
+
+            tombolTerapkan.textContent = label;
         }
+    }
+
+    function perbaruiMode() {
+        const perluKelompok = modeAktif() !== 'lepas';
+
+        tujuanKelompok?.classList.toggle('opacity-50', !perluKelompok);
+
+        form.querySelectorAll('input[name="kelompok[]"]').forEach((checkbox) => {
+            checkbox.disabled = !perluKelompok;
+        });
+
+        perbaruiJumlahDipilih();
     }
 
     function terapkanFilter() {
@@ -281,18 +306,56 @@ function inisialisasiPenugasanKelompok(form) {
 
     form.addEventListener('submit', (event) => {
         const dipilih = form.querySelectorAll('input[name="pegawai_ids[]"]:checked').length;
-        const tujuan = form.querySelectorAll('input[name="kelompok[]"]:checked').length;
+        const tujuan = Array.from(form.querySelectorAll('input[name="kelompok[]"]:checked')).map(
+            (checkbox) => checkbox.value,
+        );
+        const mode = modeAktif();
+
+        if (dipilih === 0) {
+            return;
+        }
+
+        if (mode === 'lepas') {
+            if (!window.confirm(`Semua kelompok ${dipilih} pegawai terpilih akan dilepas. Lanjutkan?`)) {
+                event.preventDefault();
+            }
+
+            return;
+        }
+
+        if (mode !== 'ganti' || tujuan.length === 0) {
+            // Mode tambah tidak menghilangkan apa pun; tujuan kosong dibiarkan
+            // ditolak validasi server dengan pesan yang jelas.
+            return;
+        }
+
+        const hilang = new Set();
+
+        form.querySelectorAll('input[name="pegawai_ids[]"]:checked').forEach((checkbox) => {
+            const baris = checkbox.closest('[data-baris-pegawai]');
+
+            (baris?.dataset.kelompok || '')
+                .split('|')
+                .filter((kode) => kode !== '')
+                .forEach((kode) => {
+                    if (!tujuan.includes(kode)) {
+                        hilang.add(kode);
+                    }
+                });
+        });
 
         if (
-            dipilih > 0 &&
-            tujuan === 0 &&
-            !window.confirm(`Semua kelompok ${dipilih} pegawai terpilih akan dilepas. Lanjutkan?`)
+            hilang.size > 0 &&
+            !window.confirm(`Kelompok ${[...hilang].join(', ')} akan dilepas dari ${dipilih} pegawai terpilih. Lanjutkan?`)
         ) {
             event.preventDefault();
         }
     });
 
+    modeInputs.forEach((radio) => radio.addEventListener('change', perbaruiMode));
+
     terapkanFilter();
+    perbaruiMode();
 }
 
 document.querySelectorAll('[data-kelompok-input]').forEach(inisialisasiEditorKelompok);
