@@ -2,6 +2,7 @@
 
 use App\Actions\Wfh\CatatHistoriWfhAction;
 use App\Models\JamKerja;
+use App\Models\Pegawai;
 use App\Models\Pengaturan;
 use App\Models\User;
 use App\Models\WfhHari;
@@ -152,4 +153,23 @@ it('rejects activating when the wfh shift is not marked as wfh', function () {
             'wfh_kelompok_acuan' => 'A',
         ])
         ->assertSessionHasErrors('wfh_aktif');
+});
+
+it('renders the group editors with the saved codes and their usage', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    Pengaturan::simpan('wfh_grup', 'A,B');
+    Pengaturan::simpan('wfh_grup_acara', '23DES');
+
+    $pegawai = Pegawai::factory()->create();
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+
+    $this->actingAs($admin)->get(route('admin.konfigurasi.index'))
+        ->assertOk()
+        ->assertSee('data-kelompok-input', false)
+        ->assertSee('data-pemakaian=', false)
+        ->assertSee('name="wfh_grup"', false)
+        ->assertSee('value="A,B"', false)
+        ->assertSee('name="wfh_grup_acara"', false)
+        ->assertSee('value="23DES"', false)
+        ->assertSee('Kelompok A:');
 });

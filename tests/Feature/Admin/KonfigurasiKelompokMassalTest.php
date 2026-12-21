@@ -158,7 +158,7 @@ it('shows the mass WFH grouping section on the konfigurasi page', function () {
         ->get(route('admin.konfigurasi.index'))
         ->assertOk()
         ->assertSee('Kelompok WFH pegawai')
-        ->assertSee('Pilih semua pegawai');
+        ->assertSee('Pilih semua yang tampil');
 });
 
 it('assigns a pegawai to two WFH groups at once', function () {
@@ -189,4 +189,16 @@ it('assigns an event group outside the rolling list', function () {
         ->assertSessionHas('success');
 
     expect(kelompokAktifMassal($pegawaiA->fresh()))->toBe(['23DES']);
+});
+
+it('shows groups that are still assigned but no longer listed', function () {
+    ['admin' => $admin, 'pegawaiA' => $pegawaiA] = siapkanKelompokMassal();
+    Pengaturan::simpan('wfh_grup', 'A');
+    Pengaturan::simpan('wfh_grup_acara', '');
+
+    $this->actingAs($admin)->get(route('admin.konfigurasi.index'))
+        ->assertOk()
+        ->assertSee('Kelompok B:')
+        ->assertSee('tidak terdaftar')
+        ->assertSee('data-filter-kelompok="B"', false);
 });

@@ -265,17 +265,16 @@
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                        <label for="wfh_grup" class="block text-sm font-medium text-gray-700">Daftar kelompok (pisahkan koma)</label>
-                        <input
+                        <label for="wfh_grup" class="block text-sm font-medium text-gray-700">Daftar kelompok rolling</label>
+                        <x-kelompok-input
                             id="wfh_grup"
                             name="wfh_grup"
-                            type="text"
+                            :value="old('wfh_grup', $wfh['grup'])"
+                            :pemakaian="$pemakaianKelompok"
+                            placeholder="Tambah kelompok rolling..."
                             required
-                            value="{{ old('wfh_grup', implode(',', $wfh['grup'])) }}"
-                            placeholder="A,B"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        <p class="mt-1 text-xs text-gray-500">Urutan menentukan giliran mingguan. Contoh: A,B,C.</p>
+                        />
+                        <p class="mt-1 text-xs text-gray-500">Urutan menentukan giliran mingguan. Tekan Enter atau koma untuk menambah.</p>
                         @error('wfh_grup')
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -283,15 +282,14 @@
 
                     <div>
                         <label for="wfh_grup_acara" class="block text-sm font-medium text-gray-700">Kelompok acara/khusus (tidak ikut rolling)</label>
-                        <input
+                        <x-kelompok-input
                             id="wfh_grup_acara"
                             name="wfh_grup_acara"
-                            type="text"
-                            value="{{ old('wfh_grup_acara', implode(',', $wfh['grup_acara'])) }}"
-                            placeholder="23DES,4JAN"
-                            class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
-                        >
-                        <p class="mt-1 text-xs text-gray-500">Untuk jadwal WFH per tanggal dan penugasan pegawai, tanpa menggeser giliran rolling.</p>
+                            :value="old('wfh_grup_acara', $wfh['grup_acara'])"
+                            :pemakaian="$pemakaianKelompok"
+                            placeholder="Tambah kelompok acara..."
+                        />
+                        <p class="mt-1 text-xs text-gray-500">Untuk jadwal per tanggal dan penugasan. Tanda × hanya mengeluarkan dari daftar; riwayat laporan tetap tersimpan.</p>
                         @error('wfh_grup_acara')
                             <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
                         @enderror
@@ -496,17 +494,26 @@
 
         <x-card
             title="Kelompok WFH pegawai"
-            subtitle="Pindahkan banyak pegawai ke kelompok WFH atau kosongkan kelompoknya sekaligus, tanpa membuka halaman edit satu per satu."
+            subtitle="Cari pegawai, pilih tujuannya, lalu terapkan sekaligus. Tanpa tujuan terpilih = semua kelompoknya dilepas."
         >
-            <form method="POST" action="{{ route('admin.konfigurasi.kelompok.update') }}" class="flex flex-col gap-4">
+            <form method="POST" action="{{ route('admin.konfigurasi.kelompok.update') }}" class="flex flex-col gap-4" data-form-kelompok>
                 @csrf
                 @method('PUT')
 
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
-                    @foreach ($wfh['semua_grup'] as $kelompok)
-                        <span>Kelompok {{ $kelompok }}: <span class="font-semibold text-gray-900">{{ $rekapKelompok[$kelompok] ?? 0 }}</span></span>
+                <div class="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                    @foreach ($kelompokTerpakai as $kelompok)
+                        <span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5">
+                            <span>Kelompok {{ $kelompok }}:</span>
+                            <span class="font-semibold text-gray-900">{{ $pemakaianKelompok[$kelompok]['anggota'] ?? 0 }}</span>
+                            @if (! in_array($kelompok, $wfh['semua_grup'], true))
+                                <span class="text-xs font-medium text-amber-700">tidak terdaftar</span>
+                            @endif
+                        </span>
                     @endforeach
-                    <span>Belum berkelompok: <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] ?? 0 }}</span></span>
+                    <span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5">
+                        <span>Belum berkelompok:</span>
+                        <span class="font-semibold text-gray-900">{{ $rekapKelompok['kosong'] ?? 0 }}</span>
+                    </span>
                 </div>
 
                 @error('pegawai_ids')
@@ -516,34 +523,75 @@
                     <p class="text-sm text-red-600">{{ $message }}</p>
                 @enderror
 
-                <div class="flex items-center gap-2">
-                    <input
-                        id="kelompok_pilih_semua"
-                        type="checkbox"
-                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
-                    >
-                    <label for="kelompok_pilih_semua" class="text-sm font-medium text-gray-700">Pilih semua pegawai</label>
+                <div class="flex flex-col gap-2 lg:flex-row lg:items-center">
+                    <div class="lg:w-64">
+                        <label for="cari_pegawai" class="sr-only">Cari pegawai</label>
+                        <input
+                            id="cari_pegawai"
+                            type="search"
+                            data-cari-pegawai
+                            placeholder="Cari nama atau NIP..."
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-xs placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none"
+                        >
+                    </div>
+
+                    @php
+                        $filterChip = 'rounded-full border border-gray-300 bg-white px-3 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 aria-pressed:border-brand-600 aria-pressed:bg-brand-100 aria-pressed:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+                    @endphp
+
+                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter kelompok">
+                        <button type="button" data-filter-kelompok="semua" aria-pressed="true" class="{{ $filterChip }}">Semua</button>
+                        <button type="button" data-filter-kelompok="kosong" aria-pressed="false" class="{{ $filterChip }}">Belum berkelompok</button>
+                        @foreach ($kelompokTerpakai as $kelompok)
+                            <button type="button" data-filter-kelompok="{{ $kelompok }}" aria-pressed="false" class="{{ $filterChip }}">{{ $kelompok }}</button>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="flex items-center gap-2">
+                        <input
+                            id="kelompok_pilih_tampil"
+                            type="checkbox"
+                            data-pilih-tampil
+                            class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                        >
+                        <span class="text-sm font-medium text-gray-700">Pilih semua yang tampil</span>
+                    </label>
+                    <span data-jumlah-dipilih class="text-xs font-medium text-gray-500">0 pegawai dipilih</span>
                 </div>
 
                 <div class="max-h-72 overflow-y-auto rounded-md border border-gray-200 divide-y divide-gray-100">
                     @forelse ($daftarPegawai as $pegawai)
-                        <label class="flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50">
+                        @php
+                            $kodePegawai = $anggotaKelompok[$pegawai->id] ?? [];
+                        @endphp
+                        <label
+                            data-baris-pegawai
+                            data-nama="{{ $pegawai->nama }}"
+                            data-nip="{{ $pegawai->nip }}"
+                            data-kelompok="{{ implode('|', $kodePegawai) }}"
+                            class="flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50"
+                        >
                             <input
                                 type="checkbox"
                                 name="pegawai_ids[]"
                                 value="{{ $pegawai->id }}"
                                 @checked(in_array($pegawai->id, old('pegawai_ids', []), true))
-                                class="kelompok-pegawai h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
                             >
                             <span class="flex-1 min-w-0">
                                 <span class="font-medium text-gray-900">{{ $pegawai->nama }}</span>
                                 <span class="text-xs text-gray-500"> · {{ $pegawai->nip }}</span>
                             </span>
-                            @php
-                                $kodePegawai = $anggotaKelompok[$pegawai->id] ?? [];
-                            @endphp
                             @if ($kodePegawai !== [])
-                                <x-badge variant="brand">Kelompok {{ implode(' + ', $kodePegawai) }}</x-badge>
+                                <span class="flex flex-wrap justify-end gap-1">
+                                    @foreach ($kodePegawai as $kode)
+                                        <x-badge :variant="in_array($kode, $wfh['semua_grup'], true) ? 'brand' : 'warning'">
+                                            {{ $kode }}
+                                        </x-badge>
+                                    @endforeach
+                                </span>
                             @else
                                 <span class="text-xs text-gray-400">Belum berkelompok</span>
                             @endif
@@ -551,38 +599,35 @@
                     @empty
                         <p class="px-3 py-4 text-sm text-gray-500">Belum ada pegawai.</p>
                     @endforelse
+                    <p data-pegawai-kosong class="hidden px-3 py-4 text-sm text-gray-500">
+                        Tidak ada pegawai yang cocok dengan pencarian atau filter.
+                    </p>
                 </div>
 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <fieldset class="flex-1">
                         <legend class="block text-sm font-medium text-gray-700">Tujuan kelompok</legend>
-                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">
+                        <div class="mt-1 flex flex-wrap gap-2">
                             @foreach ($wfh['semua_grup'] as $kelompok)
-                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                <label class="cursor-pointer">
                                     <input
                                         type="checkbox"
                                         name="kelompok[]"
                                         value="{{ $kelompok }}"
                                         @checked(in_array($kelompok, old('kelompok', []), true))
-                                        class="h-4 w-4 rounded border-gray-300 text-brand-600 focus:ring-brand-600"
+                                        class="peer sr-only"
                                     >
-                                    {{ $kelompok }}
+                                    <span class="inline-flex rounded-full border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 peer-checked:border-brand-600 peer-checked:bg-brand-100 peer-checked:text-brand-800 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-700">
+                                        {{ $kelompok }}
+                                    </span>
                                 </label>
                             @endforeach
                         </div>
-                        <p class="mt-1 text-xs text-gray-500">Tidak memilih apa pun = lepaskan semua kelompok.</p>
+                        <p class="mt-1 text-xs text-gray-500">Tidak memilih apa pun = lepas semua kelompok pegawai terpilih.</p>
                     </fieldset>
-                    <x-button type="submit" size="sm">Terapkan</x-button>
+                    <x-button type="submit" size="sm" data-terapkan>Terapkan</x-button>
                 </div>
             </form>
-
-            <script>
-                document.getElementById('kelompok_pilih_semua')?.addEventListener('change', function () {
-                    document.querySelectorAll('.kelompok-pegawai').forEach(function (checkbox) {
-                        checkbox.checked = this.checked;
-                    }, this);
-                });
-            </script>
         </x-card>
 
         <x-card title="Jadwal jam kerja per pegawai">
@@ -632,4 +677,6 @@
             </x-table>
         </x-card>
     </div>
+
+    @vite('resources/js/konfigurasi.js')
 </x-layouts.admin>

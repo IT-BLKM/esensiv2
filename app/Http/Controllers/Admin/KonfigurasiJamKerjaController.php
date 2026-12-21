@@ -71,6 +71,50 @@ class KonfigurasiJamKerjaController extends Controller
             fn (array $kodePegawai): bool => $kodePegawai === [],
         )->count();
 
+        $jadwalWfh = WfhJadwal::query()
+            ->orderBy('tanggal')
+            ->orderBy('kelompok')
+            ->get();
+
+        /*
+         * Pemakaian per kelompok (pegawai aktif + jadwal per tanggal) dipakai
+         * halaman untuk memperingatkan admin saat sebuah kelompok dihapus dari
+         * daftar. Kode yang sudah tidak terdaftar tetap dihitung agar sisa
+         * penugasan lama bisa dibersihkan.
+         */
+        $jumlahAnggota = [];
+
+        foreach ($daftarPegawai as $pegawai) {
+            foreach ($pegawai->kelompokWfh as $baris) {
+                if ($baris->sampai === null) {
+                    $kode = (string) $baris->kelompok;
+                    $jumlahAnggota[$kode] = ($jumlahAnggota[$kode] ?? 0) + 1;
+                }
+            }
+        }
+
+        $jumlahJadwal = [];
+
+        foreach ($jadwalWfh as $jadwal) {
+            $kode = (string) $jadwal->kelompok;
+            $jumlahJadwal[$kode] = ($jumlahJadwal[$kode] ?? 0) + 1;
+        }
+
+        $kelompokTerpakai = array_values(array_unique([
+            ...$wfh['semua_grup'],
+            ...array_keys($jumlahAnggota),
+        ]));
+        sort($kelompokTerpakai);
+
+        $pemakaianKelompok = [];
+
+        foreach ($kelompokTerpakai as $kode) {
+            $pemakaianKelompok[$kode] = [
+                'anggota' => $jumlahAnggota[$kode] ?? 0,
+                'jadwal' => $jumlahJadwal[$kode] ?? 0,
+            ];
+        }
+
         $masterWfh = JamKerja::query()
             ->whereIn('kode', [
                 TentukanShiftEfektifAction::KODE_SHIFT_WFH,
@@ -86,10 +130,7 @@ class KonfigurasiJamKerjaController extends Controller
             'batasAkhirPulang' => $ambilBatasAkhirPulang(),
             'shiftWfh' => $masterWfh->get(TentukanShiftEfektifAction::KODE_SHIFT_WFH),
             'shiftKantor' => $masterWfh->get(TentukanShiftEfektifAction::KODE_SHIFT_KANTOR),
-            'jadwalWfh' => WfhJadwal::query()
-                ->orderBy('tanggal')
-                ->orderBy('kelompok')
-                ->get(),
+            'jadwalWfh' => $jadwalWfh,
             'logJadwalWfh' => WfhJadwalLog::query()
                 ->orderByDesc('id')
                 ->limit(10)
@@ -97,6 +138,8 @@ class KonfigurasiJamKerjaController extends Controller
             'daftarPegawai' => $daftarPegawai,
             'anggotaKelompok' => $anggotaKelompok,
             'rekapKelompok' => $rekapKelompok,
+            'kelompokTerpakai' => $kelompokTerpakai,
+            'pemakaianKelompok' => $pemakaianKelompok,
         ]);
     }
 

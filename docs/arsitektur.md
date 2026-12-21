@@ -155,7 +155,9 @@ setiap perubahan dicatat di `presensi_koreksi_log`. Area ini tidak ditautkan di 
   pegawai. Shift yang sengaja diabaikan (mis. `JK03`) tidak pernah ditimpa, dan
   shift pengganti hanya dipakai bila jamnya kompatibel dengan shift pegawai
   (bukan lintas hari, tidak membuka absen lebih lambat, tidak memotong jam
-  pulang) - lihat ADR-0023. Keputusan WFH tetap dipakai untuk validasi radius.
+  pulang) - lihat ADR-0023. Keputusan WFH tetap dipakai untuk validasi radius,
+  dan jam pulang WFH mengikuti shift terjadwal hari itu (16:00 Senin-Kamis,
+  16:30 Jumat).
 - **Riwayat berlaku**: keanggotaan kelompok disimpan ber-tanggal
   (`pegawai_wfh_kelompok`) dan konfigurasi disimpan di `wfh_konfigurasi_histori`,
   sehingga perubahan hari ini tidak mengubah laporan lampau.

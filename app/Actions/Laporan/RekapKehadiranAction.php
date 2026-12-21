@@ -120,8 +120,8 @@ class RekapKehadiranAction
             ?? ($this->cariPresensiLintasHari)($pegawai, $sekarang);
         $shiftHariIni = $this->shiftHariIni($pegawai, $sekarang);
 
-        if ($presensiHariIni !== null && $presensiHariIni->jamKerja instanceof JamKerja) {
-            $shiftHariIni = $presensiHariIni->jamKerja;
+        if ($presensiHariIni !== null) {
+            $shiftHariIni = $this->shiftTercatat($presensiHariIni) ?? $shiftHariIni;
         }
 
         return [
@@ -170,8 +170,8 @@ class RekapKehadiranAction
 
         $shift = $this->shiftHariIni($pegawai, $sekarang);
 
-        if ($presensi !== null && $presensi->jamKerja instanceof JamKerja) {
-            $shift = $presensi->jamKerja;
+        if ($presensi !== null) {
+            $shift = $this->shiftTercatat($presensi) ?? $shift;
         }
 
         return $this->ringkasHariIni(
@@ -518,6 +518,31 @@ class RekapKehadiranAction
     private function menitTerlambat(Presensi $presensi, array $kodeDiabaikan): int
     {
         return ($this->hitungMenitTerlambat)($presensi, $kodeDiabaikan);
+    }
+
+    /**
+     * Shift yang tercatat pada presensi, dengan jam pulang dari snapshot.
+     * Master shift bisa berubah (mis. JWFH selalu 16:30), sedangkan baris
+     * presensi sudah menyimpan jam pulang yang berlaku saat absen masuk.
+     */
+    private function shiftTercatat(Presensi $presensi): ?JamKerja
+    {
+        $shift = $presensi->jamKerja;
+
+        if (! $shift instanceof JamKerja) {
+            return null;
+        }
+
+        $jamPulang = $presensi->shift_jam_pulang;
+
+        if (! is_string($jamPulang) || $jamPulang === '' || $jamPulang === $shift->jam_pulang) {
+            return $shift;
+        }
+
+        $tercatat = clone $shift;
+        $tercatat->jam_pulang = $jamPulang;
+
+        return $tercatat;
     }
 
     /**
