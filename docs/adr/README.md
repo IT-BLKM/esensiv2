@@ -40,3 +40,4 @@ alasannya.
 | [0023](0023-substitusi-wfh-jam-shift.md) | Substitusi WFH tidak boleh merusak jam shift pegawai | Diterima |
 | [0024](0024-mode-penugasan-kelompok-wfh.md) | Mode penugasan kelompok WFH eksplisit (tambah/ganti/lepas) | Diterima |
 | [0025](0025-log-aktivitas.md) | Log aktivitas pengguna terpusat | Diterima |
+| [0026](0026-absen-pulang-ulang.md) | Absen pulang ulang untuk memenuhi penggantian keterlambatan | Diterima |

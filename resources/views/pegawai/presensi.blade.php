@@ -21,6 +21,8 @@
                 && $pengajuanDl->jenis === 'dl'
                 && $pengajuanDl->mode_dl === 'setengah';
             $periodeTerkunci = $periodeTerkunci ?? false;
+            $mintaPulangUlang = $mintaPulangUlang ?? false;
+            $penggantian = $hariIni['penggantian'] ?? null;
 
             if ($status !== null && $status !== 'hadir') {
                 $mode = 'libur';
@@ -74,6 +76,24 @@
             }
 
             /*
+             * Absen pulang ulang hanya ditawarkan bila penggantian
+             * keterlambatan belum terpenuhi dan periode TUKIN masih terbuka.
+             * Halaman baru masuk mode absen ulang setelah tombolnya ditekan
+             * agar kamera tidak menyala otomatis saat sekadar melihat status.
+             */
+            $bolehPulangUlang = $mode === 'selesai'
+                && ! $periodeTerkunci
+                && $penggantian !== null
+                && ($penggantian['bisaDiganti'] ?? false)
+                && ! ($penggantian['terpenuhi'] ?? false);
+
+            if ($bolehPulangUlang && $mintaPulangUlang) {
+                $mode = 'keluar-ulang';
+                $labelStatus = 'Absen pulang ulang';
+                $variantStatus = 'warning';
+            }
+
+            /*
              * Absen masuk setelah akhir_masuk tetap diterima (#159), tapi
              * pegawai perlu tahu bahwa jam masuknya akan tercatat terlambat.
              */
@@ -84,16 +104,18 @@
                 && $akhirMasuk !== '-'
                 && \Illuminate\Support\Carbon::now(config('presensi.zona_waktu', 'Asia/Jakarta'))->format('H:i') > $akhirMasuk;
 
-            $bisaAbsen = in_array($mode, ['masuk', 'keluar', 'dl-setengah'], true);
+            $bisaAbsen = in_array($mode, ['masuk', 'keluar', 'keluar-ulang', 'dl-setengah'], true);
+            $jenisPresensi = in_array($mode, ['keluar', 'keluar-ulang'], true) ? 'keluar' : 'masuk';
             $labelTombol = match ($mode) {
                 'masuk' => $telatMasuk ? 'Absen Masuk (Telat)' : 'Absen Masuk',
                 'keluar' => 'Absen Pulang',
+                'keluar-ulang' => 'Absen Pulang Ulang',
                 'dl-setengah' => 'Absen Sekali',
                 default => 'Absen tidak tersedia',
             };
 
             $alasanTombol = match ($mode) {
-                'masuk', 'keluar' => 'Kamera dan lokasi aktif otomatis. Izinkan aksesnya, lalu hadapkan wajah untuk mengaktifkan tombol.',
+                'masuk', 'keluar', 'keluar-ulang' => 'Kamera dan lokasi aktif otomatis. Izinkan aksesnya, lalu hadapkan wajah untuk mengaktifkan tombol.',
                 'dl-setengah' => 'DL setengah hari: cukup absen sekali hari ini, tanpa absen pulang.',
                 'dl-setengah-selesai' => 'Absen DL setengah hari sudah tercatat; absen pulang tidak diperlukan.',
                 'tanpa-shift' => 'Tidak ada shift terjadwal hari ini.',
@@ -114,6 +136,8 @@
             data-kantor="{{ $kantorJson }}"
             data-models-url="{{ asset('models') }}"
             data-store-url="{{ route('presensi.store') }}"
+            data-presensi-url="{{ route('presensi.index') }}"
+            data-pulang-ulang="{{ $mode === 'keluar-ulang' ? '1' : '0' }}"
             data-jam-pulang="{{ $shift['jamPulang'] ?? '' }}"
             data-batas-awal-pulang="{{ $hariIni['batasAkhirPulang'] ?? '' }}"
             data-wfh="{{ ($shift['wfh'] ?? false) ? '1' : '0' }}"
@@ -181,10 +205,21 @@
                         <x-alert variant="warning">Batas absen masuk pukul {{ $shift['akhirMasuk'] }} sudah lewat; absen akan tercatat terlambat.</x-alert>
                     @endif
 
+                    @if ($mode === 'keluar-ulang')
+                        <x-alert variant="warning" title="Absen pulang ulang">
+                            Absen pulang baru akan menggantikan absen pulang pukul
+                            <strong>{{ $jamKeluar }}</strong>, termasuk foto dan koordinat sebelumnya.
+                            @if (($penggantian['targetPulang'] ?? null) !== null)
+                                Target penggantian keterlambatan:
+                                <strong>{{ \Illuminate\Support\Carbon::parse($penggantian['targetPulang'])->format('H:i') }}</strong>.
+                            @endif
+                        </x-alert>
+                    @endif
+
                     <form id="form-presensi" method="POST" action="{{ route('presensi.store') }}" class="flex flex-col gap-2">
                         @csrf
 
-                        <input type="hidden" name="jenis" id="input-jenis" value="{{ $mode === 'keluar' ? 'keluar' : 'masuk' }}">
+                        <input type="hidden" name="jenis" id="input-jenis" value="{{ $jenisPresensi }}">
                         <input type="hidden" name="foto" id="input-foto">
                         <input type="hidden" name="koordinat" id="input-koordinat">
                         <input type="hidden" name="akurasi" id="input-akurasi">
@@ -228,7 +263,6 @@
                     </div>
 
                     @php
-                        $penggantian = $hariIni['penggantian'] ?? null;
                         $formatJamGanti = fn (?string $jam): ?string => $jam === null
                             ? null
                             : \Illuminate\Support\Carbon::parse($jam)->format('H:i');
@@ -305,6 +339,23 @@
                     @elseif ($mode === 'selesai')
                         <x-alert variant="success">
                             Presensi hari ini sudah lengkap. Terima kasih.
+                        </x-alert>
+                        @if ($bolehPulangUlang)
+                            <div class="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-sm text-amber-800">
+                                    Penggantian keterlambatan belum terpenuhi. Absen pulang ulang akan menggantikan
+                                    jam pulang pukul {{ $jamKeluar }} beserta foto dan koordinatnya.
+                                </p>
+                                <a
+                                    href="{{ route('presensi.index', ['absen_pulang_ulang' => 1]) }}"
+                                    class="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-brand-500 px-4 py-2 text-sm font-medium whitespace-nowrap text-gray-900 transition-colors hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800"
+                                >Absen Pulang Ulang</a>
+                            </div>
+                        @endif
+                    @elseif ($mode === 'keluar-ulang')
+                        <x-alert variant="info">
+                            Absen pulang ulang belum disimpan. Setelah berhasil, jam keluar, foto, dan koordinat
+                            lama akan diganti dengan data baru.
                         </x-alert>
                     @elseif ($mode === 'data-tidak-lengkap')
                         <x-alert variant="danger">

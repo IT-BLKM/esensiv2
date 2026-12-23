@@ -224,6 +224,88 @@ it('shows the completed state once jam keluar is recorded', function () {
     expect(tombolAbsenNonaktif($response->getContent()))->toBeTrue();
 });
 
+it('offers a re-checkout when the lateness replacement is still pending', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, [
+        'id_jam_kerja' => $shift->id,
+        'jam_masuk' => '07:50:00',
+        'jam_keluar' => '16:00:00',
+    ]);
+
+    $response = $this->actingAs($user)->get(route('presensi.index'));
+
+    $response->assertOk()
+        ->assertSee('data-mode="selesai"', false)
+        ->assertSee('data-pulang-ulang="0"', false)
+        ->assertSee('Penggantian belum terpenuhi')
+        ->assertSee('Absen Pulang Ulang')
+        ->assertSee('href="'.route('presensi.index', ['absen_pulang_ulang' => 1]).'"', false);
+
+    expect(tombolAbsenNonaktif($response->getContent()))->toBeTrue();
+});
+
+it('opens the re-checkout mode when requested and the replacement is pending', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, [
+        'id_jam_kerja' => $shift->id,
+        'jam_masuk' => '07:50:00',
+        'jam_keluar' => '16:00:00',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('presensi.index', ['absen_pulang_ulang' => 1]))
+        ->assertOk()
+        ->assertSee('data-mode="keluar-ulang"', false)
+        ->assertSee('data-bisa-absen="1"', false)
+        ->assertSee('data-auto-kamera="1"', false)
+        ->assertSee('data-pulang-ulang="1"', false)
+        ->assertSee('id="input-jenis" value="keluar"', false)
+        ->assertSee('Absen Pulang Ulang')
+        ->assertSee('menggantikan absen pulang pukul')
+        ->assertSee('16:00')
+        ->assertSee('16:20');
+});
+
+it('ignores the re-checkout request once the replacement is fulfilled', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, [
+        'id_jam_kerja' => $shift->id,
+        'jam_masuk' => '07:50:00',
+        'jam_keluar' => '16:22:00',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('presensi.index', ['absen_pulang_ulang' => 1]))
+        ->assertOk()
+        ->assertSee('data-mode="selesai"', false)
+        ->assertSee('Keterlambatan sudah diganti')
+        ->assertDontSee('Absen Pulang Ulang');
+});
+
+it('does not offer a re-checkout while the payroll period is locked', function () {
+    [$user, $pegawai] = akunHalamanPresensi();
+    $shift = shiftHalamanPresensi();
+    jadwalkanHalamanPresensi($pegawai, $shift);
+    buatPresensiHalamanPresensi($pegawai, [
+        'id_jam_kerja' => $shift->id,
+        'jam_masuk' => '07:50:00',
+        'jam_keluar' => '16:00:00',
+    ]);
+    TukinPeriode::query()->create(['tahun' => 2026, 'bulan' => 11, 'terkunci' => true]);
+
+    $this->actingAs($user)
+        ->get(route('presensi.index', ['absen_pulang_ulang' => 1]))
+        ->assertOk()
+        ->assertSee('data-mode="selesai"', false)
+        ->assertDontSee('Absen Pulang Ulang');
+});
+
 it('warns when the account is not linked to pegawai data', function () {
     $user = User::factory()->create(['role' => 'pegawai']);
 

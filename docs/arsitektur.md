@@ -146,6 +146,12 @@ Aturan penting:
 - Zona waktu tanggal absensi = `config('presensi.zona_waktu')` (Asia/Jakarta), sementara
   aplikasi berjalan UTC; waktu audit seperti riwayat koreksi presensi dikonversi
   ke zona waktu kantor saat ditampilkan.
+- **Absen pulang ulang** (ADR-0026): bila penggantian keterlambatan belum terpenuhi dan
+  periode TUKIN belum dikunci, pegawai dapat mengirim `keluar` lagi pada hari yang sama
+  dengan waktu lebih lambat. `StorePresensiAction` mengganti `jam_keluar`, `foto_keluar`,
+  dan `koordinat_keluar` (foto lama dihapus), lalu menghitung ulang snapshot
+  `penggantian_keterlambatan` dari baris presensi. Halaman menampilkan mode
+  `keluar-ulang` lewat `?absen_pulang_ulang=1`; server tetap memeriksa semua syarat.
 
 **Membaca presensi:** `CariHistoriPresensiAction` (histori pegawai),
 `CariMonitoringKehadiranAction` (monitoring admin), `CariPresensiAction` (detail).

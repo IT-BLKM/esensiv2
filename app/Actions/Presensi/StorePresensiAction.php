@@ -51,7 +51,7 @@ class StorePresensiAction
      * (storage/app/private), bukan storage publik.
      *
      * @param  array{jenis: string, foto: string, koordinat: string, akurasi?: int|string|null, konfirmasi_pulang_cepat?: bool|string|null}  $data
-     * @return array{jenis: string, presensi: Presensi}
+     * @return array{jenis: string, presensi: Presensi, diganti: bool}
      *
      * @throws PresensiException
      */
@@ -73,6 +73,8 @@ class StorePresensiAction
         [$isiFoto, $ekstensiFoto] = $this->bacaFoto($data['foto']);
 
         $pathFoto = null;
+        $fotoLama = null;
+        $menggantiPulang = false;
 
         try {
             $presensi = DB::transaction(function () use (
@@ -86,6 +88,8 @@ class StorePresensiAction
                 $dlHariIni,
                 $dlSetengah,
                 &$pathFoto,
+                &$fotoLama,
+                &$menggantiPulang,
             ): Presensi {
                 /*
                  * Kunci periode yang sama dengan aksi admin: menutup celah
@@ -193,8 +197,26 @@ class StorePresensiAction
                     throw PresensiException::belumMasuk();
                 }
 
+                /*
+                 * Absen pulang ulang hanya dibuka selama penggantian
+                 * keterlambatan belum terpenuhi. Jam baru wajib lebih lambat
+                 * dari jam pulang sebelumnya agar klik ganda tidak menimpa
+                 * foto dan snapshot yang sama. Foto lama dihapus setelah
+                 * transaksi berhasil.
+                 */
                 if ($presensi->jam_keluar !== null) {
-                    throw PresensiException::sudahKeluar();
+                    $penggantian = ($this->hitungPenggantian)($presensi, $shift);
+
+                    $bolehPulangUlang = $penggantian !== null
+                        && $penggantian['bisaDiganti']
+                        && ! $penggantian['terpenuhi'];
+
+                    if (! $bolehPulangUlang || $sekarang->format('H:i:s') <= $presensi->jam_keluar) {
+                        throw PresensiException::sudahKeluar();
+                    }
+
+                    $fotoLama = $presensi->foto_keluar;
+                    $menggantiPulang = true;
                 }
 
                 /*
@@ -248,9 +270,18 @@ class StorePresensiAction
             throw $error;
         }
 
+        if (
+            is_string($fotoLama)
+            && $fotoLama !== ''
+            && $fotoLama !== $presensi->foto_keluar
+        ) {
+            Storage::disk('local')->delete($fotoLama);
+        }
+
         return [
             'jenis' => $jenis,
             'presensi' => $presensi,
+            'diganti' => $menggantiPulang,
         ];
     }
 
@@ -260,7 +291,7 @@ class StorePresensiAction
      */
     private function simpanPenggantianKeterlambatan(Presensi $presensi, JamKerja $shift): void
     {
-        $hasil = ($this->hitungPenggantian)($presensi, $shift);
+        $hasil = ($this->hitungPenggantian)($presensi, $shift, abaikanSnapshot: true);
 
         if ($hasil === null || $hasil['jamSelesai'] === null) {
             return;

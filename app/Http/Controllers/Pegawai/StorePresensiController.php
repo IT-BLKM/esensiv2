@@ -46,12 +46,17 @@ class StorePresensiController extends Controller
         $jenis = $hasil['jenis'];
         $jam = $this->formatJam($jenis === 'masuk' ? $presensi->jam_masuk : $presensi->jam_keluar);
 
+        $pesan = match (true) {
+            $jenis === 'masuk' => "Absen masuk tercatat pukul {$jam}.",
+            $hasil['diganti'] => "Absen pulang ulang tercatat pukul {$jam} dan menggantikan absen pulang sebelumnya.",
+            default => "Absen pulang tercatat pukul {$jam}.",
+        };
+
         return response()->json([
             'status' => 'success',
             'type' => $jenis,
-            'message' => $jenis === 'masuk'
-                ? "Absen masuk tercatat pukul {$jam}."
-                : "Absen pulang tercatat pukul {$jam}.",
+            'diganti' => $hasil['diganti'],
+            'message' => $pesan,
             'data' => $this->ringkas($presensi),
         ], $jenis === 'masuk' ? 201 : 200);
     }

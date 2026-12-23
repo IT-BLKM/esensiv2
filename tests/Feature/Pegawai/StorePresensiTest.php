@@ -10,6 +10,7 @@ use App\Models\Pengajuan;
 use App\Models\Pengaturan;
 use App\Models\PenggantianKeterlambatan;
 use App\Models\Presensi;
+use App\Models\TukinPeriode;
 use App\Models\User;
 use App\Models\WfhHari;
 use Carbon\CarbonImmutable;
@@ -655,6 +656,264 @@ it('records a fulfilled replacement snapshot when checkout is inside the window'
         ->and($ganti->menit_diganti)->toBe(22)
         ->and($ganti->bisa_diganti)->toBeTrue()
         ->and($ganti->terpenuhi)->toBeTrue();
+});
+
+it('replaces the checkout while the lateness replacement is still pending', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk()
+        ->assertJsonPath('diganti', false);
+
+    $fotoLama = Presensi::query()->sole()->foto_keluar;
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:00:00')
+        ->and(PenggantianKeterlambatan::query()->sole()->terpenuhi)->toBeFalse();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk()
+        ->assertJsonPath('status', 'success')
+        ->assertJsonPath('type', 'keluar')
+        ->assertJsonPath('diganti', true)
+        ->assertJsonPath('message', 'Absen pulang ulang tercatat pukul 16:20 dan menggantikan absen pulang sebelumnya.')
+        ->assertJsonPath('data.jam_keluar', '16:20');
+
+    $presensi = Presensi::query()->sole();
+    $ganti = PenggantianKeterlambatan::query()->sole();
+
+    expect($presensi->jam_keluar)->toBe('16:20:00')
+        ->and($presensi->foto_keluar)->not->toBe($fotoLama)
+        ->and(Storage::disk('local')->exists($fotoLama))->toBeFalse()
+        ->and(Storage::disk('local')->exists($presensi->foto_keluar))->toBeTrue()
+        ->and($presensi->koordinat_keluar)->toBe(koordinatDalamPresensi())
+        ->and($ganti->jam_selesai)->toBe('16:20:00')
+        ->and($ganti->menit_diganti)->toBe(20)
+        ->and($ganti->terpenuhi)->toBeTrue();
+});
+
+it('allows repeated checkout replacements until the lateness replacement is fulfilled', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:10:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk()
+        ->assertJsonPath('diganti', true);
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:10:00')
+        ->and(PenggantianKeterlambatan::query()->sole()->terpenuhi)->toBeFalse();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk()
+        ->assertJsonPath('diganti', true);
+
+    $ganti = PenggantianKeterlambatan::query()->sole();
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:20:00')
+        ->and($ganti->jam_selesai)->toBe('16:20:00')
+        ->and($ganti->terpenuhi)->toBeTrue();
+});
+
+it('replaces the checkout for a legacy row without a replacement snapshot', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $shift = shiftStorePresensi();
+    jadwalkanStorePresensi($pegawai, $shift);
+
+    Presensi::factory()->create([
+        'id_pegawai' => $pegawai->id,
+        'id_jam_kerja' => $shift->id,
+        'shift_jam_masuk' => $shift->jam_masuk,
+        'shift_jam_pulang' => $shift->jam_pulang,
+        'tgl_presensi' => '2026-11-25',
+        'jam_masuk' => '07:50:00',
+        'jam_keluar' => '16:00:00',
+        'foto_keluar' => null,
+        'status' => 'hadir',
+    ]);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertOk()
+        ->assertJsonPath('diganti', true);
+
+    $ganti = PenggantianKeterlambatan::query()->sole();
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:20:00')
+        ->and($ganti->jam_selesai)->toBe('16:20:00')
+        ->and($ganti->terpenuhi)->toBeTrue();
+});
+
+it('replaces the checkout outside the radius for a WFH employee', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    $pegawai->kelompokWfh()->create(['kelompok' => 'A', 'mulai' => '2000-01-01']);
+    $kantor = JamKerja::factory()->create([
+        'kode' => 'JK02',
+        'nama' => 'Kantor',
+        'awal_masuk' => '07:00:00',
+        'jam_masuk' => '07:30:00',
+        'akhir_masuk' => '09:30:00',
+        'jam_pulang' => '16:00:00',
+    ]);
+    JamKerja::factory()->create([
+        'kode' => 'JWFH',
+        'nama' => 'Work From Home',
+        'awal_masuk' => '07:00:00',
+        'jam_masuk' => '07:30:00',
+        'akhir_masuk' => '09:30:00',
+        'jam_pulang' => '16:00:00',
+        'wfh' => true,
+    ]);
+    jadwalkanStorePresensi($pegawai, $kantor);
+    aturRollingWfhStore();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 07:50:00', 'Asia/Jakarta'));
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi(koordinat: koordinatLuarPresensi()))
+        ->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar', koordinat: koordinatLuarPresensi()))
+        ->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar', koordinat: koordinatLuarPresensi()))
+        ->assertOk()
+        ->assertJsonPath('diganti', true);
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:20:00')
+        ->and(PenggantianKeterlambatan::query()->sole()->terpenuhi)->toBeTrue();
+});
+
+it('keeps rejecting a second checkout when there is no lateness to replace', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 07:30:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:10:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertStatus(409)
+        ->assertJsonPath('type', 'sudah_keluar');
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:00:00')
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(2);
+});
+
+it('keeps rejecting a second checkout when the lateness replacement is already fulfilled', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 07:50:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:25:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:35:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertStatus(409)
+        ->assertJsonPath('type', 'sudah_keluar');
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('16:25:00')
+        ->and(PenggantianKeterlambatan::query()->sole()->terpenuhi)->toBeTrue()
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(2);
+});
+
+it('keeps the previous checkout when the replacement is outside the radius', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $fotoLama = Presensi::query()->sole()->foto_keluar;
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)
+        ->postJson(route('presensi.store'), payloadStorePresensi('keluar', koordinat: koordinatLuarPresensi()))
+        ->assertStatus(422)
+        ->assertJsonPath('type', 'radius');
+
+    $presensi = Presensi::query()->sole();
+
+    expect($presensi->jam_keluar)->toBe('16:00:00')
+        ->and($presensi->foto_keluar)->toBe($fotoLama)
+        ->and(Storage::disk('local')->exists($fotoLama))->toBeTrue()
+        ->and(PenggantianKeterlambatan::query()->sole()->terpenuhi)->toBeFalse();
+});
+
+it('rejects a checkout replacement when the payroll period is locked', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:00:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))->assertOk();
+
+    $fotoLama = Presensi::query()->sole()->foto_keluar;
+
+    TukinPeriode::updateOrCreate(
+        ['tahun' => 2026, 'bulan' => 11],
+        ['terkunci' => true],
+    );
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 16:20:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertStatus(409)
+        ->assertJsonPath('type', 'periode_terkunci');
+
+    $presensi = Presensi::query()->sole();
+
+    expect($presensi->jam_keluar)->toBe('16:00:00')
+        ->and($presensi->foto_keluar)->toBe($fotoLama)
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(2);
+});
+
+it('requires early checkout confirmation when replacing before the shift ends', function () {
+    [$user, $pegawai] = akunStorePresensi();
+    jadwalkanStorePresensi($pegawai, shiftStorePresensi());
+
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi())->assertCreated();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 15:30:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), [
+        ...payloadStorePresensi('keluar'),
+        'konfirmasi_pulang_cepat' => '1',
+    ])->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 15:45:00', 'Asia/Jakarta'));
+    $this->actingAs($user)->postJson(route('presensi.store'), payloadStorePresensi('keluar'))
+        ->assertStatus(422)
+        ->assertJsonPath('type', 'waktu');
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('15:30:00');
+
+    $this->actingAs($user)->postJson(route('presensi.store'), [
+        ...payloadStorePresensi('keluar'),
+        'konfirmasi_pulang_cepat' => '1',
+    ])->assertOk();
+
+    expect(Presensi::query()->sole()->jam_keluar)->toBe('15:45:00');
 });
 
 it('records an unfulfilled snapshot when checkout misses the replacement window', function () {

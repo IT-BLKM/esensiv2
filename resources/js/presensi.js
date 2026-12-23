@@ -22,6 +22,9 @@ import 'leaflet/dist/leaflet.css';
  * 7. Shift WFH (#160): status radius berbunyi "radius tidak berlaku";
  *    lokasi tetap diminta agar tombol absen bisa aktif dan koordinat
  *    tetap tercatat untuk riwayat.
+ * 8. Absen pulang ulang (penggantian keterlambatan): setelah berhasil,
+ *    URL dibersihkan agar halaman menampilkan status terbaru, bukan
+ *    otomatis membuka kamera lagi.
  *
  * Model: `tiny_face_detector` dari @vladmandic/face-api, disalin ke
  * public/models agar tidak bergantung CDN saat runtime.
@@ -140,8 +143,12 @@ function mulaiPresensi(root) {
         );
 
         if (overlayJudul) {
+            const pulangUlang = root.dataset.pulangUlang === '1';
+
             overlayJudul.textContent = sukses
-                ? (inputJenis?.value === 'keluar' ? 'Absen pulang berhasil' : 'Absen masuk berhasil')
+                ? (inputJenis?.value === 'keluar'
+                    ? (pulangUlang ? 'Absen pulang ulang berhasil' : 'Absen pulang berhasil')
+                    : 'Absen masuk berhasil')
                 : 'Absen belum berhasil';
             overlayJudul.className = 'text-base font-semibold '.concat(sukses ? 'text-green-700' : 'text-red-700');
         }
@@ -758,7 +765,13 @@ function mulaiPresensi(root) {
                     /*
                      * Setelah absen pulang, tunggu pegawai memilih portal
                      * e-Kinerja; halaman disegarkan saat overlay ditutup.
+                     * Absen pulang ulang kembali ke URL presensi biasa agar
+                     * kamera tidak otomatis aktif lagi saat status dibaca.
                      */
+                    if (root.dataset.pulangUlang === '1' && root.dataset.presensiUrl) {
+                        window.history.replaceState({}, '', root.dataset.presensiUrl);
+                    }
+
                     state.reloadSetelahTutup = true;
                 } else {
                     state.timerReload = window.setTimeout(() => window.location.reload(), 2000);
