@@ -36,6 +36,7 @@ class PresensiHalamanController extends Controller
             'hariIni' => $pegawai === null ? null : $rekap->hariIni($pegawai),
             'pengajuanDl' => $pegawai === null ? null : $cariDlHariIni($pegawai, $sekarang),
             'periodeTerkunci' => TukinPeriode::terkunci($sekarang->year, $sekarang->month),
+            'mintaPulangUlang' => $request->boolean('absen_pulang_ulang'),
             'kantorJson' => $lokasi->map(fn ($kantor): array => [
                 'latitude' => (float) $kantor->latitude,
                 'longitude' => (float) $kantor->longitude,

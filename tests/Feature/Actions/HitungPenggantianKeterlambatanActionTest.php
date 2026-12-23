@@ -160,6 +160,37 @@ it('uses the saved audit snapshot when present', function () {
         ->and($hasil['menitDiganti'])->toBe(22);
 });
 
+it('recalculates from the attendance row when asked to ignore the saved snapshot', function () {
+    $pegawai = Pegawai::factory()->create();
+    $shift = shiftGanti();
+    $presensi = presensiGanti($pegawai, $shift, '07:50:00', '16:22:00');
+
+    PenggantianKeterlambatan::create([
+        'id_presensi' => $presensi->id,
+        'tanggal' => '2026-11-25',
+        'jam_mulai' => '16:00:00',
+        'jam_selesai' => '16:00:00',
+        'target_pulang' => '16:20:00',
+        'batas_pulang' => '16:25:00',
+        'menit_terlambat' => 20,
+        'menit_diganti' => 0,
+        'bisa_diganti' => true,
+        'terpenuhi' => false,
+        'catatan' => 'Snapshot lama sebelum absen pulang ulang',
+    ]);
+
+    $hasil = app(HitungPenggantianKeterlambatanAction::class)(
+        $presensi->fresh(),
+        $shift,
+        abaikanSnapshot: true,
+    );
+
+    expect($hasil['jamSelesai'])->toBe('16:22:00')
+        ->and($hasil['menitDiganti'])->toBe(22)
+        ->and($hasil['terpenuhi'])->toBeTrue()
+        ->and($hasil['catatan'])->toContain('memenuhi target');
+});
+
 it('does not require a database snapshot for historical rows', function () {
     $pegawai = Pegawai::factory()->create();
     $shift = shiftGanti();

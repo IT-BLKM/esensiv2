@@ -36,6 +36,8 @@ class HitungPenggantianKeterlambatanAction
     ) {}
 
     /**
+     * @param  bool  $abaikanSnapshot  Hitung ulang dari baris presensi walau
+     *                                 snapshot audit sudah ada (dipakai saat absen pulang ulang).
      * @return array{
      *     tanggal: string,
      *     bisaDiganti: bool,
@@ -49,14 +51,16 @@ class HitungPenggantianKeterlambatanAction
      *     catatan: string
      * }|null
      */
-    public function __invoke(Presensi $presensi, ?JamKerja $shift = null): ?array
+    public function __invoke(Presensi $presensi, ?JamKerja $shift = null, bool $abaikanSnapshot = false): ?array
     {
-        $snapshot = $presensi->relationLoaded('penggantianKeterlambatan')
-            ? $presensi->penggantianKeterlambatan
-            : $presensi->penggantianKeterlambatan()->first();
+        if (! $abaikanSnapshot) {
+            $snapshot = $presensi->relationLoaded('penggantianKeterlambatan')
+                ? $presensi->penggantianKeterlambatan
+                : $presensi->penggantianKeterlambatan()->first();
 
-        if ($snapshot instanceof PenggantianKeterlambatan) {
-            return $this->dariSnapshot($snapshot);
+            if ($snapshot instanceof PenggantianKeterlambatan) {
+                return $this->dariSnapshot($snapshot);
+            }
         }
 
         if ($presensi->status !== 'hadir' || $presensi->jam_masuk === null) {
